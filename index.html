@@ -24,7 +24,7 @@
   </div>
   <div class="linha so-treino">
     <button id="t-ajuda">Ajuda</button><button id="t-solucao">Solução</button><button id="t-proximo" class="forte">Próximo</button></div>
-  <div class="linha" id="menu"><button id="b-nova" class="forte so-partida">Nova partida</button><button id="t-sair" class="so-treino">Sair do treino</button><button id="b-treino">Treino</button><button id="b-opcoes">Opções</button></div>
+  <div class="linha" id="menu"><button id="b-nova" class="forte so-partida">Nova partida</button><button id="t-sair" class="so-treino">Sair do treino</button><button id="b-treino">Treino</button><button id="b-opcoes">Opções</button><button id="b-conta" hidden>Entrar</button></div>
 </aside>
 
 <nav id="visoes" aria-label="Câmera">
@@ -67,6 +67,37 @@
 
 <dialog id="d-sessao"><h2>Sessão concluída</h2><p id="s-texto"></p>
   <div class="linha"><button id="s-sair">Sair do treino</button><button id="s-outra" class="forte">Outra sessão</button></div></dialog>
+
+<dialog id="d-conta">
+  <p id="c-aviso" role="status" aria-live="polite"></p>
+  <form data-tela="entrar" hidden><h2>Entrar</h2><p class="nota">Com uma conta, o progresso do Treino e as opções aparecem em qualquer aparelho. Para jogar contra o computador, ela não é necessária.</p>
+    <button type="button" class="c-google largo" hidden>Entrar com Google</button><label class="campo">E-mail<input name="email" type="email" autocomplete="username" required maxlength="200"></label>
+    <label class="campo">Senha<input name="senha" type="password" autocomplete="current-password" required maxlength="128"></label>
+    <div class="linha"><button type="button" class="c-fecha">Fechar</button><button class="forte">Entrar</button></div>
+    <div class="linha"><button type="button" data-vai="criar">Criar conta</button><button type="button" data-vai="esqueci">Esqueci a senha</button></div></form>
+  <form data-tela="criar" hidden><h2>Criar conta</h2>
+    <button type="button" class="c-google largo" hidden>Entrar com Google</button><label class="campo">Apelido, que os outros jogadores verão<input name="apelido" autocomplete="nickname" required minlength="3" maxlength="20" pattern="[\p{L}\p{N}_.\-]{3,20}" title="De 3 a 20 letras ou números, sem espaços"></label><label class="campo">E-mail<input name="email" type="email" autocomplete="username" required maxlength="200"></label><label class="campo">Senha, com 8 caracteres ou mais<input name="senha" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
+    <p class="nota">Guardamos o e-mail, o apelido, as opções e o progresso do Treino, em um servidor nos Estados Unidos. O e-mail serve só para entrar e recuperar a senha. Você pode excluir a conta quando quiser.</p>
+    <div class="linha"><button type="button" data-vai="entrar">Já tenho conta</button><button class="forte">Criar conta</button></div></form>
+  <form data-tela="codigo" hidden><h2>Confirme o e-mail</h2><p>Enviamos um código para <b class="c-email"></b>. A mensagem vem em inglês; se não aparecer, veja no spam. Se você já tinha conta com este e-mail, volte e entre com a sua senha.</p>
+    <label class="campo">Código de 6 números<input name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="\s*[0-9]{6}\s*" title="6 números" required maxlength="10"></label>
+    <div class="linha"><button type="button" data-vai="entrar">Voltar</button><button type="button" id="c-reenvia">Enviar outro</button><button class="forte">Confirmar</button></div></form>
+  <form data-tela="esqueci" hidden><h2>Esqueci a senha</h2><p>Vamos enviar um código para o e-mail da sua conta.</p>
+    <label class="campo">E-mail<input name="email" type="email" autocomplete="username" required maxlength="200"></label>
+    <div class="linha"><button type="button" data-vai="entrar">Voltar</button><button class="forte">Enviar código</button></div></form>
+  <form data-tela="nova" hidden><h2>Nova senha</h2><p>Se existir uma conta com <b class="c-email"></b>, o código chegará em instantes. Veja também no spam.</p>
+    <label class="campo">Código de 6 números<input name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="\s*[0-9]{6}\s*" title="6 números" required maxlength="10"></label><label class="campo">Senha nova, com 8 caracteres ou mais<input name="senha" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
+    <div class="linha"><button type="button" data-vai="esqueci">Voltar</button><button class="forte">Trocar a senha</button></div></form>
+  <form data-tela="apelido" hidden><h2>Escolha um apelido</h2>
+    <label class="campo">Apelido, que os outros jogadores verão<input name="apelido" autocomplete="nickname" required minlength="3" maxlength="20" pattern="[\p{L}\p{N}_.\-]{3,20}" title="De 3 a 20 letras ou números, sem espaços"></label>
+    <div class="linha"><button type="button" class="c-fecha">Agora não</button><button class="forte">Guardar</button></div></form>
+  <div data-tela="conta" hidden><h2 id="c-apelido-atual"></h2><p class="c-email nota"></p><p id="c-situacao"></p>
+    <div class="linha"><button data-vai="apelido">Mudar apelido</button><button id="c-sair">Sair</button><button class="c-fecha forte">Fechar</button></div>
+    <button data-vai="excluir" class="largo">Excluir a conta</button></div>
+  <form data-tela="excluir" hidden><h2>Excluir a conta?</h2><p>O e-mail, o apelido e todo o progresso do Treino serão apagados, inclusive neste aparelho. Não dá para desfazer.</p>
+    <label class="marca"><input type="checkbox" required> Quero excluir a minha conta</label>
+    <div class="linha"><button type="button" data-vai="conta">Cancelar</button><button class="perigo">Excluir</button></div></form>
+</dialog>
 
 <dialog id="d-opcoes">
   <h2>Opções</h2>

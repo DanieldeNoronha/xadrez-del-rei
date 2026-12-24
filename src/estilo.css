@@ -34,6 +34,9 @@ fieldset{border:0;padding:0}legend,.campo{padding:0;color:var(--fraco);display:b
 .escolha{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.escolha label{position:relative;flex:1 1 auto}
 .escolha input{position:absolute;opacity:0;inset:0;pointer-events:none}.escolha span{display:block;text-align:center;padding:9px 12px;border:1px solid var(--borda);border-radius:6px;cursor:pointer}
 .escolha input:checked+span{border-color:var(--ouro);background:#3b271a;color:var(--ouro)}.escolha input:focus-visible+span{outline:2px solid var(--ouro);outline-offset:2px}
+#d-conta input:not([type=checkbox]){display:block;width:100%;margin-top:6px;font:inherit;font-size:16px;color:var(--texto);background:#2b1c13;border:1px solid var(--borda);border-radius:6px;padding:9px 10px;min-height:44px}
+#d-conta form>*+*,#d-conta [data-tela=conta]>*+*{margin-top:14px}#c-aviso:empty{display:none}#c-aviso{padding:9px 12px;border:1px solid var(--borda);border-radius:6px;background:#2b1c13;color:var(--ouro)}#c-aviso.erro{border-color:#a5482f;color:#ffb39a}
+.c-email{overflow-wrap:anywhere}.largo{width:100%}button.perigo{background:#8e3320;border-color:#a5482f}button.perigo:hover{background:#a5402a}
 input[type=range]{width:100%;accent-color:var(--ouro);height:28px}.marca{display:flex;gap:10px;align-items:start}.marca input{accent-color:var(--ouro);width:18px;height:18px;flex:none;margin-top:2px}
 .nota{color:var(--fraco);margin:6px 0 10px}details p{margin-top:8px;color:var(--fraco)}a{color:var(--ouro)}summary{cursor:pointer}
 @media (max-width:820px){
@@ -49,3 +52,4 @@ input[type=range]{width:100%;accent-color:var(--ouro);height:28px}.marca{display
   #cena{inset:0 250px 0 0}#painel{inset:0 0 0 auto;width:250px;height:auto;overflow:auto;border-top:0;border-left:1px solid var(--borda)}#painel header{display:block}
   #visoes{flex-direction:column;align-items:flex-start}#relogios{position:static}
 }
+@media (max-width:350px){#menu{gap:5px}#menu button{padding-inline:4px;font-size:13px}}

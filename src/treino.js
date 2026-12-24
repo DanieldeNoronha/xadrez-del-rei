@@ -49,3 +49,10 @@ export function anota(d, p, certo, agora = Date.now()) {
   d.feitos[p.id] = [caixa, agora + ESPERA[caixa] * DIA - DIA / 4]; // folga de 6 h, para rever no mesmo horário
   return muda;
 }
+/** Junta o progresso de dois aparelhos: em cada exercício vale a tentativa mais recente. Juntar de novo não muda nada. */
+export function junta(a, b) {
+  const feitos = { ...a.feitos }, tentou = ([cx, quando]) => quando - ESPERA[cx] * DIA;
+  for (const [id, f] of Object.entries(b.feitos)) if (!feitos[id] || tentou(f) > tentou(feitos[id])) feitos[id] = f;
+  const trilhas = { ...a.trilhas }; for (const [k, v] of Object.entries(b.trilhas)) if (!trilhas[k] || v[1] > trilhas[k][1]) trilhas[k] = v;
+  return { rating: b.n >= a.n ? b.rating : a.rating, n: Math.max(a.n, b.n, Object.keys(feitos).length), feitos, trilhas };
+}

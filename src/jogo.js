@@ -4,6 +4,7 @@ import { criaCena, casaPos } from './cena.js';
 import { pensa, dica } from './engine.js';
 import { NIVEIS } from './niveis.js';
 import * as som from './som.js';
+import { criaConta } from './conta.js';
 import { criaRelogio, mostraTempo } from './relogio.js';
 import * as treino from './treino.js';
 
@@ -293,8 +294,11 @@ $('visoes').onclick = (e) => {
 };
 
 /* ---------- opções ---------- */
-const guarda = () => grava('xj-pref', pref);
+let conta = null; const guarda = () => { grava('xj-pref', pref); conta?.mudei(); };
+function mostraPref() {
 radio('tom', pref.tom); radio('timbre', pref.timbre); $('volume').value = pref.volume; for (const k of ['legais', 'coords', 'gira', 'leve']) $('o-' + k).checked = pref[k];
+}
+mostraPref();
 function aplica() { c.defineTom(pref.tom); som.volume(pref.volume); som.defineTimbre(pref.timbre); c.coords.visible = pref.coords; c.pede(); }
 $('d-opcoes').oninput = (e) => {
   pref.tom = radio('tom'); pref.timbre = radio('timbre'); pref.volume = +$('volume').value; const leve = pref.leve;
@@ -385,7 +389,7 @@ $('t-solucao').onclick = () => mostraSolucao('Esta é a solução.');
 function esgotou() { som.erra(); mostraSolucao('O tempo acabou. Esta é a solução.'); }
 function fimDoExercicio(texto) {
   relogio.para(); T.fase = 'fim'; let m = 0;
-  if (!T.repete) { m = treino.anota(dados, T.p, !T.sujo); if (!T.sujo) T.certos++; grava('xj-treino', dados); }
+  if (!T.repete) { m = treino.anota(dados, T.p, !T.sujo); if (!T.sujo) T.certos++; grava('xj-treino', dados); conta?.mudei(); }
   if (T.sujo) T.fila.push(T.p); // volta no fim da sessão, até sair sem erro
   if (!T.sujo) som.acerta();
   T.texto = `${texto || (T.sujo ? 'Resolvido, mas com ajuda.' : 'Muito bem, resolvido!')}${m ? ` Rating: ${dados.rating} (${m > 0 ? '+' : '−'}${Math.abs(m)}).` : ''}${T.sujo ? ' Este volta no fim da sessão.' : ''}`;
@@ -422,4 +426,5 @@ const retomou = carrega(); minhaVisao(false); tela();
 addEventListener('pagehide', salva);
 requestAnimationFrame(() => requestAnimationFrame(() => { $('carregando').remove(); if (retomou) { ligaRelogio(); vezDaMaquina(); } else dialogoNova(); }));
 let larg = innerWidth > innerHeight; addEventListener('resize', () => { const l = innerWidth > innerHeight; c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista || l !== larg) minhaVisao(false); larg = l; });
-if (import.meta.env.DEV) window.xj = { c, chess, get jogo() { return jogo; }, get ocupado() { return ocupado; }, get mapa() { return mapa; }, get T() { return T; }, relogio, dados, comecaTreino, joga, eventos };
+conta = criaConta({ dados, pref, mudou() { grava('xj-treino', dados); grava('xj-pref', pref); mostraPref(); aplica(); marcas(); } });
+if (import.meta.env.DEV) window.xj = { conta, pref, c, chess, get jogo() { return jogo; }, get ocupado() { return ocupado; }, get mapa() { return mapa; }, get T() { return T; }, relogio, dados, comecaTreino, joga, eventos };

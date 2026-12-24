@@ -10,6 +10,7 @@
     "jogar": "vite build && vite preview --port 4173 --strictPort --open"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "chess.js": "^1.4.0",
     "three": "^0.188.0",
     "three-bvh-csg": "^0.0.19"
