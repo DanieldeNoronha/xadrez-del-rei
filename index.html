@@ -4,16 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d0907">
-<title>Xadrez Jacarandá</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%234a2316'/><text x='50' y='76' font-size='76' text-anchor='middle' fill='%23ecd7b0'>♞</text></svg>">
+<title>Xadrez del-Rei</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/icones/icone-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icones/icone-192.png">
+<link rel="apple-touch-icon" href="/icones/icone-180.png">
 <link rel="stylesheet" href="/src/estilo.css">
 </head>
 <body>
 <main id="cena" aria-label="Tabuleiro de xadrez em 3D"></main>
 <div id="carregando"><p>Preparando as peças…</p></div>
 
+<div id="vantagem" role="meter" aria-label="Vantagem das brancas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i></i><b></b></div>
+
 <aside id="painel">
-  <header><h1>Xadrez Jacarandá</h1><p id="modo"></p></header>
+  <header><h1>Xadrez del-Rei</h1><p id="modo"></p></header>
   <p id="estado" role="status" aria-live="polite"></p>
   <div id="relogios" hidden>
     <div id="rel-b" class="rel"><span>Pretas</span><b role="timer"></b></div><div id="rel-w" class="rel"><span>Brancas</span><b role="timer"></b></div></div>
@@ -28,7 +32,7 @@
 </aside>
 
 <nav id="visoes" aria-label="Câmera">
-  <button data-v="minha">Jogador</button><button data-v="cima">De cima</button><button data-v="gira">Girar</button>
+  <button data-v="minha">Jogador</button><button data-v="cima">De cima</button><button data-v="gira">Girar</button><button data-v="plano" id="b-plano" title="Mudar para o tabuleiro 2D">2D</button>
 </nav>
 
 <dialog id="d-nova"><form method="dialog">
@@ -110,15 +114,18 @@
     <label><input type="radio" name="timbre" value="estalado"><span>Estalado</span></label></div>
     <div class="linha" style="margin-top:8px"><button id="som-ouve" type="button">Ouvir lance e captura</button></div></fieldset>
   <label class="campo" for="volume">Volume dos sons</label><input id="volume" type="range" min="0" max="1" step="0.05">
+  <label class="marca"><input type="checkbox" id="o-plano"> Tabuleiro 2D, visto de cima</label>
+  <label class="marca"><input type="checkbox" id="o-barra"> Barra de vantagem, que mostra quem está melhor (não aparece no Treino)</label>
+  <label class="marca" id="l-numero"><input type="checkbox" id="o-numero"> Mostrar o número na barra. Cada 1,0 vale cerca de um peão</label>
   <label class="marca"><input type="checkbox" id="o-legais"> Mostrar os lances possíveis</label>
   <label class="marca"><input type="checkbox" id="o-coords"> Mostrar letras e números na moldura</label>
   <label class="marca"><input type="checkbox" id="o-gira"> Entre duas pessoas, girar o tabuleiro a cada lance</label>
   <label class="marca"><input type="checkbox" id="o-leve"> Gráficos mais leves, para aparelhos lentos</label>
-  <fieldset><legend>Câmera</legend><p class="nota">Arraste fora das peças para girar, use a roda ou dois dedos para aproximar e o botão direito para deslocar.</p>
+  <fieldset class="so-3d"><legend>Câmera</legend><p class="nota">Arraste fora das peças para girar, use a roda ou dois dedos para aproximar e o botão direito para deslocar.</p>
     <div class="linha"><button id="cam-salva">Salvar visão atual</button><button id="cam-padrao">Voltar à visão original</button></div></fieldset>
   <details><summary>Sobre e licenças</summary>
     <p>A engine é o <a href="https://stockfishchess.org" target="_blank" rel="noopener">Stockfish</a>, na versão para navegador <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish.js 19.0.2</a>, sob a licença <a href="engine/Copying.txt" target="_blank">GPL v3</a>. O código-fonte está nesses endereços.</p>
-    <p>O jogo também é livre, sob a GPL v3: <a href="https://github.com/DanieldeNoronha/xadrez-jacaranda" target="_blank" rel="noopener">código-fonte no GitHub</a>.</p>
+    <p>O jogo também é livre, sob a GPL v3: <a href="https://github.com/DanieldeNoronha/xadrez-del-rei" target="_blank" rel="noopener">código-fonte no GitHub</a>.</p>
     <p>Os exercícios do Treino vêm do <a href="https://database.lichess.org" target="_blank" rel="noopener">banco aberto do Lichess</a>, em domínio público (CC0).</p>
     <p>Os sons são gravações reais de peças de xadrez, em domínio público (CC0), de <a href="https://freesound.org/s/733927/" target="_blank" rel="noopener">JJTaynos</a>, <a href="https://freesound.org/s/629181/" target="_blank" rel="noopener">Amatsuuu</a> e <a href="https://freesound.org/s/755250/" target="_blank" rel="noopener">IENBA</a>, no Freesound.</p>
     <p>Também usamos three.js e three-bvh-csg (MIT) e chess.js (BSD-2).</p></details>

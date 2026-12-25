@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { criaGeometrias, atlas } from './pecas.js';
+import { criaFiguras } from './figuras.js';
 import { materialPeca, materialPlano, aplicaCor, cores } from './madeira.js';
 
 export const casaPos = (c) => new THREE.Vector3(c.charCodeAt(0) - 97 - 3.5, 0, 3.5 - (c.charCodeAt(1) - 49));
@@ -115,11 +116,30 @@ export async function criaCena(el) {
     s.scale.setScalar(tipo === 'n' ? 1 : r * 2.75); s.position.y = 0.002; s.renderOrder = 1; g.add(s);
     g.position.copy(pos); g.rotation.y = (cor === 'w' ? 0 : Math.PI) + (tipo === 'n' ? (pos.x < 0 ? -0.45 : 0.45) * (cor === 'w' ? 1 : -1) : (semente % 7 - 3) * 0.02);
     g.userData = { tipo, cor, malha: m, sombra: s }; m.userData.peca = g;
-    cena.add(g); pecas.add(g); sombra(); return g;
+    veste(g); cena.add(g); pecas.add(g); sombra(); return g;
+  }
+  // tabuleiro 2D: a mesma cena vista de cima, com uma figura deitada no lugar de cada peça
+  let plano = false, figuras = null; const matFig = new Map();
+  function veste(g) {
+    const u = g.userData; u.malha.visible = !plano; u.sombra.visible = !plano && g.position.y < 0.25; if (u.figura) u.figura.visible = plano;
+    if (!plano) return;
+    const f = figuras[u.cor === 'w' ? 'w-' + tomClaro : 'b'][u.tipo];
+    if (!matFig.has(f)) matFig.set(f, new THREE.MeshBasicMaterial({ map: f.textura, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
+    if (!u.figura) { u.figura = new THREE.Mesh(qd, matFig.get(f)); u.figura.position.y = 0.01; g.add(u.figura); }
+    u.figura.material = matFig.get(f); u.figura.scale.setScalar(f.lado);
+  }
+  function definePlano(v) {
+    if (v) figuras ??= criaFiguras(geo, relevo, ambiente);
+    plano = v; ctl.enableRotate = ctl.enableZoom = ctl.enablePan = !v; for (const g of pecas) veste(g); for (const m of coords.children) m.visible = true; sombra();
+  }
+  function emPe() { // as figuras ficam sempre de pé para quem olha, inclusive enquanto o tabuleiro gira
+    const th = Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z);
+    for (const m of coords.children) m.visible = Math.cos(th - m.rotation.z) > 0; // só as letras e números que estão de pé
+    for (const g of cena.children) if (g.userData.figura) { g.userData.figura.rotation.y = th - g.rotation.y; g.userData.figura.renderOrder = g.position.y > 0.05 ? 60 : 50; }
   }
   function remove(g) { cena.remove(g); g.userData.malha.material.dispose(); pecas.delete(g); sombra(); }
   function realce(g, cor) { g?.userData.malha.material.userData.u.uRealce.value.set(cor || 0); pede(); }
-  function defineTom(t) { tomClaro = t; for (const g of pecas) if (g.userData.cor === 'w') aplicaCor(g.userData.malha.material.userData.u, cores[t]); pede(); }
+  function defineTom(t) { tomClaro = t; for (const g of pecas) if (g.userData.cor === 'w') { aplicaCor(g.userData.malha.material.userData.u, cores[t]); veste(g); } pede(); }
 
   // câmera
   const ctl = new OrbitControls(cam, renderer.domElement);
@@ -130,7 +150,7 @@ export async function criaCena(el) {
   const prova = new THREE.PerspectiveCamera();
   function enquadra(phi, z, topo = 0, esq = 0) { // pixels reservados em cima e à esquerda (só na vista de cima)
     prova.fov = cam.fov; prova.aspect = cam.aspect; prova.updateProjectionMatrix();
-    const pts = []; for (const x of [-4.8, 4.8]) pts.push([x, -0.3, 4.8], [x, 0, -4.8], [x * 0.8, 1.9, -3.5]);
+    const pts = []; for (const x of [-4.8, 4.8]) pts.push([x, -0.3, 4.8], [x, 0, -4.8], [x * 0.8, plano ? 0 : 1.9, -3.5]);
     let a = 8, b = 45, x = 0;
     for (let i = 0; i < 24; i++) {
       const d = (a + b) / 2; const px = d * Math.tan(cam.fov * Math.PI / 360) / el.clientHeight; x = -esq * px; if (topo) z = -topo * px;
@@ -183,7 +203,7 @@ export async function criaCena(el) {
     const t = performance.now();
     for (const a of [...anims]) { const k = Math.min(1, (t - a.t0) / a.ms); if (k >= 1) fim(a); else a.f(Math.max(0, k)); }
     ctl.enabled && ctl.update();
-    if (sujo > 0) { sujo--; const d = cam.position.length(); cena.fog.near = d + 7; cena.fog.far = d + 32; renderer.render(cena, cam); }
+    if (sujo > 0) { sujo--; const d = cam.position.length(); cena.fog.near = d + 7; cena.fog.far = d + 32; if (plano) emPe(); renderer.render(cena, cam); }
   }
   const apressa = () => { for (const a of [...anims]) fim(a); };
   let qualidade = 'alta';
@@ -201,7 +221,7 @@ export async function criaCena(el) {
   /** Leva a peça até a casa, com um pequeno arco (o cavalo salta mais alto). */
   function move(g, para, { ms, altura } = {}) {
     const a = g.position.clone(), b = casaPos(para), D = a.distanceTo(b);
-    const h = altura ?? (g.userData.tipo === 'n' ? 1.5 : 0.28);
+    const h = plano ? 0.06 : altura ?? (g.userData.tipo === 'n' ? 1.5 : 0.28);
     return anim(ms ?? 300 + 45 * D, (k) => {
       const e = k * k * (3 - 2 * k); g.position.lerpVectors(a, b, e);
       const y = a.y * (1 - e) + h * Math.pow(Math.sin(Math.PI * e), 0.75);
@@ -209,19 +229,19 @@ export async function criaCena(el) {
     });
   }
   function ergue(g, y) {
-    g.position.y = y; const s = g.userData.sombra; s.position.y = 0.002 - y; s.visible = y < 0.25; sombra();
+    g.position.y = y; const s = g.userData.sombra; s.position.y = 0.002 - y; s.visible = !plano && y < 0.25; sombra();
   }
   /** Peça capturada sai do tabuleiro. */
   function captura(g) {
     pecas.delete(g); g.userData.sombra.visible = false;
     const a = g.position.clone(), lado = g.userData.cor === 'w' ? -1 : 1, b = new THREE.Vector3(6.6 * lado, 0, a.z);
-    return anim(480, (k) => { g.position.lerpVectors(a, b, k * k); g.position.y = 1.5 * Math.sin(Math.PI * Math.min(1, k * 0.8)) ; g.scale.setScalar(1 - suaveFim(k)); sombra(); })
+    return anim(480, (k) => { g.position.lerpVectors(a, b, k * k); g.position.y = (plano ? 0.06 : 1.5) * Math.sin(Math.PI * Math.min(1, k * 0.8)) ; g.scale.setScalar(1 - suaveFim(k)); sombra(); })
       .then(() => { cena.remove(g); g.userData.malha.material.dispose(); });
   }
   const suaveFim = (k) => { const t = Math.max(0, (k - 0.55) / 0.45); return Math.min(0.999, t * t); };
 
   // o que está sob o cursor: a peça visível e a casa do tabuleiro
-  const raio = new THREE.Raycaster(), ndc = new THREE.Vector2(), plano = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const raio = new THREE.Raycaster(), ndc = new THREE.Vector2(), chao = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   function mira(ev) {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set((ev.clientX - r.left) / r.width * 2 - 1, 1 - (ev.clientY - r.top) / r.height * 2);
@@ -229,8 +249,12 @@ export async function criaCena(el) {
   }
   function alvo(ev, ignora) {
     mira(ev);
+    if (plano) {
+      const p = raio.ray.intersectPlane(chao, v), casa = p ? posCasa(p.x, p.z) : null, o = casa && casaPos(casa);
+      return { peca: (o && [...pecas].find((g) => g !== ignora && Math.hypot(g.position.x - o.x, g.position.z - o.z) < 0.4)) || null, casa, centro: false };
+    }
     const ms = []; for (const g of pecas) if (g !== ignora) ms.push(g.userData.malha);
-    const hit = raio.intersectObjects(ms, false)[0], p = raio.ray.intersectPlane(plano, v);
+    const hit = raio.intersectObjects(ms, false)[0], p = raio.ray.intersectPlane(chao, v);
     return { peca: hit?.object.userData.peca || null, casa: p ? posCasa(p.x, p.z) : null, centro: !!p && Math.hypot(p.x - Math.floor(p.x) - 0.5, p.z - Math.floor(p.z) - 0.5) < 0.2 };
   }
   function arrasta(ev, g, y = 0.35) {
@@ -239,5 +263,5 @@ export async function criaCena(el) {
   }
 
   defineQualidade('alta'); quadro();
-  return { renderer, cena, cam, ctl, pecas, cria, remove, realce, marca, move, captura, alvo, arrasta, ergue, visao, visaoAtual, padrao, deCima, defineTom, defineQualidade, tamanho, coords, pede, anim, apressa };
+  return { renderer, cena, cam, ctl, pecas, cria, remove, realce, marca, move, captura, alvo, arrasta, ergue, visao, visaoAtual, padrao, deCima, definePlano, get plano() { return plano; }, defineTom, defineQualidade, tamanho, coords, pede, anim, apressa };
 }

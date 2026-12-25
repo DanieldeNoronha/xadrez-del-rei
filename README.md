@@ -1,4 +1,4 @@
-# Xadrez Jacarandá
+# Xadrez del-Rei
 
 Xadrez 3D no navegador, com peças e tabuleiro de madeira. O nome é provisório.
 

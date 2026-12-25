@@ -71,7 +71,7 @@ function treinoOk(t) {
   if (!k.every(([id, v]) => /^\w{2,20}$/.test(id) && Array.isArray(v) && v.length === 2 && v.every((x) => num(x, 0, 1e5)))) return null;
   return { rating: Math.round(t.rating), n: Math.round(t.n), feitos: Object.fromEntries(f), trilhas: Object.fromEntries(k) };
 }
-const PREF = { tom: 'string', volume: 'number', timbre: 'string', legais: 'boolean', coords: 'boolean', gira: 'boolean', ritmo: 'string', tempoTreino: 'number', trilha: 'string' };
+const PREF = { tom: 'string', volume: 'number', timbre: 'string', legais: 'boolean', coords: 'boolean', gira: 'boolean', plano: 'boolean', barra: 'boolean', numero: 'boolean', ritmo: 'string', tempoTreino: 'number', trilha: 'string' };
 const prefOk = (p) => Object.fromEntries(Object.entries(PREF).filter(([k, t]) => typeof p?.[k] === t && String(p[k]).length <= 20).map(([k]) => [k, p[k]]));
 
 async function salvaApelido(id, apelido) {

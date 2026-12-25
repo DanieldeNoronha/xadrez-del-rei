@@ -5,6 +5,12 @@ h1,h2{font-family:"Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;font
 h1{font-size:23px;line-height:1.15}h2{font-size:22px}
 #cena{position:fixed;inset:0 300px 0 0;touch-action:none}
 #cena canvas{display:block;outline:none;touch-action:none}
+#vantagem{--lado:14px;display:none;position:fixed;top:0;bottom:0;right:300px;width:var(--lado);background:linear-gradient(90deg,#3d1c11,#54291a 45%,#2c130b);border-left:1px solid var(--borda);overflow:hidden}
+.numero #vantagem{--lado:34px}.barra #vantagem{display:block}.barra #cena{right:314px}.barra.numero #cena{right:334px}
+#vantagem i{position:absolute;inset:auto 0 0 0;height:var(--p,50%);background:linear-gradient(90deg,#d9bd8c,#f0dfbd 45%,#cbaa75);transition:height .6s ease,width .6s ease}
+#vantagem.vira i{inset:0 0 auto 0}#vantagem::after{content:"";position:absolute;background:var(--ouro);left:0;right:0;top:calc(50% - 1px);height:2px;opacity:.8}
+#vantagem b{position:absolute;left:0;right:0;bottom:8px;text-align:center;font:600 12px/1.2 "Segoe UI",sans-serif;color:#2b160c;display:none}.numero #vantagem b{display:block}
+#vantagem.pretas b{color:#f1e4cd}#vantagem.pretas:not(.vira) b,#vantagem.vira:not(.pretas) b{bottom:auto;top:8px}
 #carregando{position:fixed;inset:0;display:grid;place-items:center;background:#0d0907;z-index:5;color:var(--fraco);font-size:18px;padding:24px;text-align:center}
 #painel{position:fixed;inset:0 0 0 auto;width:300px;padding:22px 20px;display:flex;flex-direction:column;gap:14px;background:#16100c;border-left:1px solid var(--borda)}
 #modo{color:var(--fraco);margin-top:4px}
@@ -12,7 +18,7 @@ h1{font-size:23px;line-height:1.15}h2{font-size:22px}
 .rel{display:flex;align-items:center;justify-content:space-between;padding:5px 12px;border:1px solid var(--borda);border-radius:6px;color:var(--fraco)}.rel+.rel{margin-top:6px}
 .rel b{font-size:25px;line-height:1.25;font-variant-numeric:tabular-nums;font-weight:600}.rel.vez{background:#3b271a;border-color:var(--ouro);color:var(--texto)}.rel.vez b{color:var(--ouro)}.rel.pouco b{color:#ff8f6b}
 #relogios{display:flex;flex-direction:column}#relogios.vira{flex-direction:column-reverse}#relogios.vira .rel+.rel{margin:0 0 6px}
-[hidden],body:not(.treino) .so-treino,body.treino .so-partida,body.treino #capturas{display:none!important}
+[hidden],body:not(.treino) .so-treino,body.treino .so-partida,body.treino #capturas,body.plano .so-3d,body.plano #visoes [data-v=minha],body.plano #visoes [data-v=cima]{display:none!important}
 #menu button{padding-inline:8px}select{font:inherit;color:var(--texto);background:#2b1c13;border:1px solid var(--borda);border-radius:6px;padding:9px 10px;width:100%;min-height:42px;margin-top:6px}
 #d-treino{width:min(580px,calc(100vw - 24px));padding-bottom:0}#d-treino .linha{position:sticky;bottom:0;background:#1a120d;padding:12px 0 20px}#t-trilhas{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}#t-trilhas span{height:100%;padding:7px 8px}#t-trilhas small{display:block;color:var(--fraco);font-size:13px}#t-trilhas input:disabled+span{opacity:.45;cursor:default}
 #capturas p{min-height:26px;font-size:19px;line-height:26px;letter-spacing:-1px;font-family:"Segoe UI Symbol","Noto Sans Symbols2",sans-serif}
@@ -41,15 +47,25 @@ input[type=range]{width:100%;accent-color:var(--ouro);height:28px}.marca{display
 .nota{color:var(--fraco);margin:6px 0 10px}details p{margin-top:8px;color:var(--fraco)}a{color:var(--ouro)}summary{cursor:pointer}
 @media (max-width:820px){
   #cena{inset:0 0 236px 0}
+  .barra #cena,.barra.numero #cena{right:0;bottom:calc(236px + var(--faixa))}.barra{--faixa:10px}.barra.numero{--faixa:20px}
+  #vantagem{inset:auto 0 236px 0;width:auto;height:var(--faixa);border-left:0;border-top:1px solid var(--borda);background:linear-gradient(#3d1c11,#54291a 45%,#2c130b)}
+  #vantagem i{inset:0 auto 0 0;width:var(--p,50%);height:auto;background:linear-gradient(#d9bd8c,#f0dfbd 45%,#cbaa75)}#vantagem.vira i{inset:0 0 0 auto}
+  #vantagem::after{top:0;bottom:0;left:calc(50% - 1px);right:auto;width:2px;height:auto}
+  #vantagem b,#vantagem.pretas:not(.vira) b,#vantagem.vira:not(.pretas) b{top:0;bottom:0;line-height:19px;left:10px;right:auto}#vantagem.pretas:not(.vira) b,#vantagem.vira:not(.pretas) b{left:auto;right:10px}
   #painel{inset:auto 0 0 0;width:auto;height:236px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));gap:7px;border-left:0;border-top:1px solid var(--borda)}
   #painel header{display:flex;align-items:baseline;justify-content:space-between;gap:10px}h1{font-size:18px}#modo{margin:0;font-size:13px}
   #estado{min-height:0;font-size:15px}#capturas{display:flex;gap:14px}#capturas p{min-height:20px;font-size:15px;line-height:20px}
   #lances{display:flex;gap:12px;padding:5px 0;min-height:34px;flex:none;overflow:auto hidden}#lances li{display:flex;gap:6px;white-space:nowrap}
-  button{padding:7px 10px;min-height:40px}#visoes{left:10px;top:10px}
+  button{padding:7px 10px;min-height:40px}#visoes{left:10px;top:10px;flex-wrap:wrap;max-width:calc(100vw - 150px)}
   #relogios{position:fixed;right:10px;top:10px}.rel{padding:1px 8px;gap:8px;font-size:12px;background:var(--fundo)}.rel b{font-size:17px;line-height:26px}.rel+.rel{margin-top:4px}#relogios.vira .rel+.rel{margin:0 0 4px}
 }
 @media (max-width:820px) and (max-height:520px),(max-height:480px){
+  .barra #cena,.barra.numero #cena{bottom:0;right:calc(250px + var(--lado2))}.barra{--lado2:12px}.barra.numero{--lado2:32px}
+  #vantagem{inset:0 250px 0 auto;width:var(--lado2);height:auto;border-top:0;border-left:1px solid var(--borda);background:linear-gradient(90deg,#3d1c11,#54291a 45%,#2c130b)}
+  #vantagem i{inset:auto 0 0 0;width:auto;height:var(--p,50%);background:linear-gradient(90deg,#d9bd8c,#f0dfbd 45%,#cbaa75)}#vantagem.vira i{inset:0 0 auto 0}
+  #vantagem::after{left:0;right:0;top:calc(50% - 1px);bottom:auto;width:auto;height:2px}
+  #vantagem b,#vantagem.pretas.vira b{inset:auto 0 8px 0;line-height:1.2}#vantagem.pretas:not(.vira) b,#vantagem.vira:not(.pretas) b{inset:8px 0 auto 0}
   #cena{inset:0 250px 0 0}#painel{inset:0 0 0 auto;width:250px;height:auto;overflow:auto;border-top:0;border-left:1px solid var(--borda)}#painel header{display:block}
   #visoes{flex-direction:column;align-items:flex-start}#relogios{position:static}
 }
-@media (max-width:350px){#menu{gap:5px}#menu button{padding-inline:4px;font-size:13px}}
+@media (max-width:350px){h1{white-space:nowrap}#modo{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#menu{gap:5px}#menu button{padding-inline:4px;font-size:13px}}

@@ -6,12 +6,13 @@ import { NIVEIS } from './niveis.js';
 import * as som from './som.js';
 import { criaConta } from './conta.js';
 import { criaRelogio, mostraTempo } from './relogio.js';
+import { criaVantagem } from './vantagem.js';
 import * as treino from './treino.js';
 
 const $ = (id) => document.getElementById(id);
 const le = (k, p) => { try { return { ...p, ...JSON.parse(localStorage.getItem(k)) }; } catch { return { ...p }; } };
 const grava = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* modo privado */ } };
-const pref = le('xj-pref', { tom: 'marfim', volume: 0.8, timbre: 'encorpado', legais: true, coords: true, gira: true, leve: false, visao: null, ritmo: '10+0', tempoTreino: 60 });
+const pref = le('xj-pref', { tom: 'marfim', volume: 0.8, timbre: 'encorpado', legais: true, coords: true, gira: true, leve: false, plano: false, barra: false, numero: true, visao: null, ritmo: '10+0', tempoTreino: 60 });
 
 /** Avisa cada lance: { peca, cor, de, para, captura, promocao, xeque, mate }. As animações futuras se ligam aqui. */
 export const eventos = new EventTarget();
@@ -21,6 +22,7 @@ const chess = new Chess();
 let jogo = { modo: 'maquina', lado: 'w', nivel: 1, desistiu: null, ritmo: '', caiu: null, tempos: [] };
 let T = null; // sessão de treino em andamento
 let mapa = {}, sel = null, ocupado = false, frente = 'w', sugestao = null, corte = null, versao = 0, arr = null, falha = '';
+let vista = 'minha'; // vista em uso: 'minha', 'cima' ou null quando a pessoa mexeu na câmera
 let c;
 try { c = await criaCena($('cena')); } catch (e) {
   console.error(e);
@@ -122,10 +124,17 @@ function tela() {
     e.textContent = cap[cor].sort((a, b) => val[b] - val[a]).map((x) => gl[x] + '\uFE0E').join('');
     if (v > 0) { const b = document.createElement('b'); b.textContent = '+' + v; e.append(b); }
   }
-  telaRelogio();
+  telaRelogio(); telaVantagem();
   $('b-desfaz').disabled = !h.length || (jogo.modo === 'maquina' && jogo.lado === 'b' && h.length < 2);
   $('b-dica').disabled = !podeJogar(); $('b-desiste').disabled = acabou() || !h.length;
   marcas();
+}
+const vantagem = criaVantagem($('vantagem'));
+function telaVantagem() { // no jogo online, só poderá ligar se os dois jogadores concordarem
+  const b = document.body.classList, liga = !!pref.barra && !T, mudou = b.contains('barra') !== liga || b.contains('numero') !== !!pref.numero;
+  b.toggle('barra', liga); b.toggle('numero', !!pref.numero); $('l-numero').hidden = !pref.barra; $('vantagem').classList.toggle('vira', frente === 'b');
+  if (mudou) { c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista) minhaVisao(false); }
+  if (liga) vantagem.mostra(chess, hist().map(uci)); else vantagem.para();
 }
 function mostraFim() { const [a, b] = resultado(); $('fim-titulo').textContent = a; $('fim-texto').textContent = b; abre($('d-fim')); }
 function abre(d) { if (!d.open) d.showModal(); }
@@ -162,7 +171,7 @@ async function joga(lance) {
   ocupado = false; if (T) { tela(); return true; }
   ligaRelogio(); tela();
   if (acabou()) { setTimeout(() => v === versao && mostraFim(), 900); return true; }
-  if (jogo.modo === 'dois' && pref.gira) { frente = chess.turn(); minhaVisao(); }
+  if (jogo.modo === 'dois' && pref.gira) { frente = chess.turn(); minhaVisao(); telaRelogio(); telaVantagem(); }
   vezDaMaquina();
   return true;
 }
@@ -241,12 +250,11 @@ el.addEventListener('pointercancel', solta);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && sel) solta(); });
 
 /* ---------- comandos ---------- */
-// vista em uso: 'minha', 'cima' ou null quando a pessoa mexeu na câmera
-let vista = 'minha', mexendo = false;
+let mexendo = false;
 c.ctl.addEventListener('start', () => { mexendo = true; });
 c.ctl.addEventListener('change', () => { if (mexendo) vista = null; });
 c.ctl.addEventListener('end', () => { mexendo = false; });
-const minhaVisao = (anima = true) => { vista = 'minha'; return c.visao(pref.visao || c.padrao(), frente, anima); };
+const minhaVisao = (anima = true) => { if (c.plano) return vistaDeCima(anima); vista = 'minha'; return c.visao(pref.visao || c.padrao(), frente, anima); };
 const vistaDeCima = (anima = true) => { vista = 'cima'; return c.visao(c.deCima($('visoes').getBoundingClientRect()), frente, anima); };
 function limpa() { versao++; relogio.para(); corte?.abort(); c.apressa(); ocupado = false; sel = sugestao = arr = ini = null; falha = ''; }
 function nova(o) {
@@ -289,21 +297,30 @@ $('fim-ver').onclick = () => $('d-fim').close();
 $('fim-nova').onclick = () => { $('d-fim').close(); dialogoNova(); };
 $('visoes').onclick = (e) => {
   const q = e.target.dataset.v; if (!q) return;
-  if (q === 'gira') { const a = c.visaoAtual(frente); frente = frente === 'w' ? 'b' : 'w'; c.visao(a, frente); }
+  if (q === 'plano') { pref.plano = !pref.plano; $('o-plano').checked = pref.plano; mudaPlano(); guarda(); }
+  else if (q === 'gira') { const a = c.visaoAtual(frente); frente = frente === 'w' ? 'b' : 'w'; c.visao(a, frente); telaRelogio(); telaVantagem(); }
   else if (q === 'cima') vistaDeCima(); else minhaVisao();
 };
 
 /* ---------- opções ---------- */
 let conta = null; const guarda = () => { grava('xj-pref', pref); conta?.mudei(); };
 function mostraPref() {
-radio('tom', pref.tom); radio('timbre', pref.timbre); $('volume').value = pref.volume; for (const k of ['legais', 'coords', 'gira', 'leve']) $('o-' + k).checked = pref[k];
+radio('tom', pref.tom); radio('timbre', pref.timbre); $('volume').value = pref.volume; for (const k of ['legais', 'coords', 'gira', 'leve', 'plano', 'barra', 'numero']) $('o-' + k).checked = pref[k];
 }
 mostraPref();
+function ligaPlano() {
+  if (c.plano === !!pref.plano) return false;
+  try { c.definePlano(!!pref.plano); } catch (e) { console.error(e); pref.plano = $('o-plano').checked = false; c.definePlano(false); }
+  document.body.classList.toggle('plano', c.plano); $('b-plano').textContent = c.plano ? '3D' : '2D'; $('b-plano').title = c.plano ? 'Mudar para o tabuleiro 3D' : 'Mudar para o tabuleiro 2D';
+  $('cena').setAttribute('aria-label', `Tabuleiro de xadrez em ${c.plano ? '2D' : '3D'}`); return true;
+}
+/** Troca entre 2D e 3D sem mexer na partida. */
+function mudaPlano() { if (ligaPlano()) minhaVisao(false); }
 function aplica() { c.defineTom(pref.tom); som.volume(pref.volume); som.defineTimbre(pref.timbre); c.coords.visible = pref.coords; c.pede(); }
 $('d-opcoes').oninput = (e) => {
   pref.tom = radio('tom'); pref.timbre = radio('timbre'); pref.volume = +$('volume').value; const leve = pref.leve;
-  for (const k of ['legais', 'coords', 'gira', 'leve']) pref[k] = $('o-' + k).checked;
-  aplica(); if (leve !== pref.leve) c.defineQualidade(pref.leve ? 'leve' : 'alta'); marcas(); guarda();
+  for (const k of ['legais', 'coords', 'gira', 'leve', 'plano', 'barra', 'numero']) pref[k] = $('o-' + k).checked;
+  aplica(); if (leve !== pref.leve) c.defineQualidade(pref.leve ? 'leve' : 'alta'); mudaPlano(); telaVantagem(); marcas(); guarda();
   if (e.target.id === 'volume') som.pousa('p');
   if (e.target.name === 'timbre') som.amostra();
 };
@@ -407,7 +424,7 @@ function fechaTreino() { T = null; document.body.classList.remove('treino'); }
 function saiDoTreino() { limpa(); fechaTreino(); const r = carrega(); minhaVisao(); tela(); if (r) { ligaRelogio(); vezDaMaquina(); } else dialogoNova(); }
 
 /* ---------- início: retoma a partida salva ---------- */
-aplica(); if (pref.leve) c.defineQualidade('leve');
+aplica(); ligaPlano(); if (pref.leve) c.defineQualidade('leve');
 /** Lê a partida guardada. Devolve se há uma em andamento. */
 function carrega() {
 const s = le('xj-partida', {}); let retomou = false; chess.reset(); jogo = { modo: 'maquina', lado: 'w', nivel: 1, desistiu: null, ritmo: '', caiu: null, tempos: [] };
@@ -426,5 +443,5 @@ const retomou = carrega(); minhaVisao(false); tela();
 addEventListener('pagehide', salva);
 requestAnimationFrame(() => requestAnimationFrame(() => { $('carregando').remove(); if (retomou) { ligaRelogio(); vezDaMaquina(); } else dialogoNova(); }));
 let larg = innerWidth > innerHeight; addEventListener('resize', () => { const l = innerWidth > innerHeight; c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista || l !== larg) minhaVisao(false); larg = l; });
-conta = criaConta({ dados, pref, mudou() { grava('xj-treino', dados); grava('xj-pref', pref); mostraPref(); aplica(); marcas(); } });
+conta = criaConta({ dados, pref, mudou() { grava('xj-treino', dados); grava('xj-pref', pref); mostraPref(); aplica(); mudaPlano(); telaVantagem(); marcas(); } });
 if (import.meta.env.DEV) window.xj = { conta, pref, c, chess, get jogo() { return jogo; }, get ocupado() { return ocupado; }, get mapa() { return mapa; }, get T() { return T; }, relogio, dados, comecaTreino, joga, eventos };
