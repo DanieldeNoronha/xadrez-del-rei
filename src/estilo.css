@@ -11,7 +11,6 @@ h1{font-size:23px;line-height:1.15}h2{font-size:22px}
 #vantagem.vira i{inset:0 0 auto 0}#vantagem::after{content:"";position:absolute;background:var(--ouro);left:0;right:0;top:calc(50% - 1px);height:2px;opacity:.8}
 #vantagem b{position:absolute;left:0;right:0;bottom:8px;text-align:center;font:600 12px/1.2 "Segoe UI",sans-serif;color:#2b160c;display:none}.numero #vantagem b{display:block}
 #vantagem.pretas b{color:#f1e4cd}#vantagem.pretas:not(.vira) b,#vantagem.vira:not(.pretas) b{bottom:auto;top:8px}
-#carregando{position:fixed;inset:0;display:grid;place-items:center;background:#0d0907;z-index:5;color:var(--fraco);font-size:18px;padding:24px;text-align:center}
 #painel{position:fixed;inset:0 0 0 auto;width:300px;padding:22px 20px;display:flex;flex-direction:column;gap:14px;background:#16100c;border-left:1px solid var(--borda)}
 #modo{color:var(--fraco);margin-top:4px}
 #estado{font-size:17px;min-height:50px;color:var(--ouro)}
@@ -80,3 +79,30 @@ input[type=range]{width:100%;accent-color:var(--ouro);height:28px}.marca{display
   #visoes{flex-direction:column;align-items:flex-start}#relogios{position:static}
 }
 @media (max-width:350px){h1{white-space:nowrap}#modo{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#menu{gap:5px}#menu button{padding-inline:4px;font-size:13px}}
+
+/* abertura: ilustração em três camadas num palco de proporção fixa que cobre a tela */
+#abertura{position:fixed;inset:0;z-index:5;overflow:hidden;background:#2b2a3c;transition:opacity .5s ease,visibility .5s}
+#abertura.sai{opacity:0;visibility:hidden;pointer-events:none}
+#ab-palco{--l:max(100vw,100vh*16/9);--l:max(100vw,100dvh*16/9);position:absolute;bottom:calc((100vh - var(--l)*9/16)*.45);bottom:calc((100dvh - var(--l)*9/16)*.45);left:calc((100vw - var(--l))*.68);width:var(--l);aspect-ratio:16/9}
+#ab-palco img{position:absolute;display:block;width:100%;height:100%;transition:translate .5s ease-out;translate:calc(var(--x,0)*var(--p)) 0;scale:1.02;transform-origin:50% 100%}
+.ab-fundo{--p:-5px}.ab-cidade{--p:3px}#ab-palco .ab-pecas{--p:14px;width:58%;height:auto;left:43%;bottom:-7%}
+#abertura::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#120c18d9,#120c1880 26%,#120c1800 48%)}
+#ab-texto,#ab-botoes,#carregando{position:absolute;z-index:1;left:clamp(24px,5vw,96px)}
+#ab-texto{top:clamp(24px,13vh,150px);width:min(40vw,560px);text-shadow:0 2px 14px #120c18c0}
+.ab-nome{font:600 clamp(44px,5.6vw,98px)/.98 "Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;color:#fff1d6}.ab-nome span{white-space:nowrap;color:#ffcf80}
+.ab-lema{margin-top:16px;font-size:clamp(16px,1.35vw,21px);line-height:1.4;color:#f6e3c6;max-width:22em;text-wrap:balance}
+#ab-botoes,#carregando{top:calc(clamp(24px,13vh,150px) + clamp(44px,5.6vw,98px)*2 + 104px);width:min(290px,40vw)}
+#ab-botoes{display:grid;gap:10px}#ab-botoes button{min-height:50px;font-size:17px;background:#1d130eed}#ab-botoes button:hover{background:#3b271a}#ab-botoes .forte,#ab-botoes:not(.tem) #ab-jogar{background:var(--ouro);border-color:var(--ouro);color:#24140a;font-weight:600}
+#carregando{color:#f6e3c6;font-size:18px}
+@media (max-aspect-ratio:4/5){
+  #ab-palco{--l:max(100vw,50vh);--l:max(100vw,50dvh);left:calc((100vw - var(--l))/2);bottom:auto;top:calc((100vh - var(--l)*2)*.5);top:calc((100dvh - var(--l)*2)*.5);aspect-ratio:1/2}
+  #ab-palco .ab-pecas{width:100%;left:0;bottom:auto;top:47%}
+  #abertura::after{background:linear-gradient(#120c18b0,#120c1800 34%,#120c1800 62%,#120c18e0)}
+  #ab-texto{left:20px;right:20px;width:auto;top:max(28px,5vh);text-align:center}.ab-nome{font-size:clamp(38px,12.5vw,66px)}.ab-lema{margin:10px auto 0;font-size:clamp(15px,4vw,22px)}
+  #ab-botoes,#carregando{top:auto;bottom:max(20px,env(safe-area-inset-bottom));left:50%;translate:-50%;width:min(420px,calc(100vw - 40px));text-align:center}
+  #ab-botoes{grid-template-columns:1fr 1fr}#ab-continua,.tem #ab-conta,#ab-botoes:not(.tem) #ab-jogar,#ab-treino:has(+ #ab-conta[hidden]):not(.tem *){grid-column:1/-1}
+}
+@media (max-height:520px) and (min-aspect-ratio:4/5){#ab-texto{top:20px}.ab-nome{font-size:clamp(32px,11vh,52px)}.ab-lema{margin-top:8px;font-size:15px}
+  #ab-botoes,#carregando{top:auto;bottom:16px;width:min(330px,44vw)}#ab-botoes{grid-template-columns:1fr 1fr;gap:8px}#ab-botoes button{min-height:44px;font-size:15px}#ab-continua,.tem #ab-conta{grid-column:1/-1}}
+@media (prefers-reduced-motion:reduce){#abertura,#ab-palco img{transition:none}}
+@media (min-aspect-ratio:3/5) and (max-aspect-ratio:4/5){.ab-lema{display:none}}

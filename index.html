@@ -12,7 +12,16 @@
 </head>
 <body>
 <main id="cena" aria-label="Tabuleiro de xadrez em 3D"></main>
-<div id="carregando"><p>Preparando as peças…</p></div>
+<section id="abertura" aria-label="Abertura">
+  <div id="ab-palco" aria-hidden="true">
+    <picture><source media="(max-aspect-ratio:4/5)" srcset="/abertura/alta-fundo.webp"><img class="ab-fundo" src="/abertura/larga-fundo.webp" alt=""></picture>
+    <picture><source media="(max-aspect-ratio:4/5)" srcset="/abertura/alta-cidade.webp"><img class="ab-cidade" src="/abertura/larga-cidade.webp" alt=""></picture>
+    <picture><source media="(max-aspect-ratio:4/5)" srcset="/abertura/alta-pecas.webp"><img class="ab-pecas" src="/abertura/larga-pecas.webp" alt=""></picture>
+  </div>
+  <div id="ab-texto"><p class="ab-nome">Xadrez <span>del-Rei</span></p><p class="ab-lema">Peças de jacarandá entre os sinos e as serras de Minas</p></div>
+  <div id="carregando"><p>Preparando as peças…</p></div>
+  <nav id="ab-botoes" aria-label="Início" hidden><button id="ab-continua" class="forte" hidden>Continuar a partida</button><button id="ab-jogar">Jogar</button><button id="ab-treino">Treino</button><button id="ab-conta" hidden>Entrar</button></nav>
+</section>
 
 <div id="vantagem" role="meter" aria-label="Vantagem das brancas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i></i><b></b></div>
 

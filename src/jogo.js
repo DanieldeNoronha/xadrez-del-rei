@@ -524,7 +524,18 @@ sincroniza(); return retomou;
 }
 const retomou = carrega(); minhaVisao(false); tela();
 addEventListener('pagehide', salva);
-requestAnimationFrame(() => requestAnimationFrame(() => { $('carregando').remove(); if (retomou) { ligaRelogio(); vezDaMaquina(); } else dialogoNova(); }));
+/* ---------- abertura: o relógio só anda depois que a pessoa sai dela. O endereço com #jogar vai direto ao tabuleiro ---------- */
+const abertura = $('abertura'), atras = [$('cena'), $('painel'), $('visoes')];
+function entra(depois) {
+  abertura.classList.add('sai'); atras.forEach((e) => { e.inert = false; }); setTimeout(() => abertura.remove(), 600);
+  if (retomou) { ligaRelogio(); vezDaMaquina(); } depois?.();
+}
+$('ab-continua').onclick = () => entra(); $('ab-jogar').onclick = () => entra(dialogoNova); $('ab-treino').onclick = () => entra(dialogoTreino);
+abertura.onpointermove = (e) => { if (e.pointerType === 'mouse' && !matchMedia('(prefers-reduced-motion:reduce)').matches) abertura.style.setProperty('--x', (1 - 2 * e.clientX / innerWidth).toFixed(3)); };
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  $('carregando').remove(); if (location.hash === '#jogar') return entra(retomou ? null : dialogoNova);
+  atras.forEach((e) => { e.inert = true; }); $('ab-continua').hidden = !retomou; $('ab-botoes').classList.toggle('tem', retomou); $('ab-botoes').hidden = false;
+}));
 let larg = innerWidth > innerHeight; addEventListener('resize', () => { const l = innerWidth > innerHeight; c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista || l !== larg) minhaVisao(false); larg = l; });
 conta = criaConta({ dados, pref, mudou() { grava('xj-treino', dados); grava('xj-pref', pref); mostraPref(); aplica(); mudaPlano(); telaVantagem(); marcas(); } });
 if (import.meta.env.DEV) window.xj = { conta, pref, c, chess, get jogo() { return jogo; }, get ocupado() { return ocupado; }, get mapa() { return mapa; }, get T() { return T; }, get A() { return A; }, relogio, dados, comecaTreino, joga, eventos };

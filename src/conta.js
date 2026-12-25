@@ -31,7 +31,8 @@ export function criaConta({ dados, pref, mudou }) {
   }
   const falha = (t) => { $('c-aviso').textContent = t; $('c-aviso').classList.add('erro'); };
   const situacao = () => { $('c-situacao').textContent = naoSalvou ? 'O último progresso ainda não foi guardado. Vou tentar de novo.' : sujo || indo ? 'Guardando o progresso…' : 'Progresso do Treino e opções guardados na conta.'; };
-  const botao = () => { $('b-conta').textContent = eu ? 'Conta' : 'Entrar'; };
+  const daAbertura = $('ab-conta'); // some junto com a abertura
+  const botao = () => { $('b-conta').textContent = daAbertura.textContent = eu ? 'Conta' : 'Entrar'; };
   const troca = (alvo, novo) => { for (const k of Object.keys(alvo)) delete alvo[k]; Object.assign(alvo, structuredClone(novo)); };
 
   async function carrega(verificador) {
@@ -101,14 +102,14 @@ export function criaConta({ dados, pref, mudou }) {
     const r = await api('auth/sign-out', 'POST', {}); if (!r.ok) return falha(r.frase);
     eu = null; sujo = false; clearTimeout(relogio); dono.v = null; troca(dados, vazio()); mudou(); botao(); mostra('entrar', 'Você saiu. O seu progresso continua guardado na conta.');
   };
-  $('b-conta').onclick = () => mostra(eu ? (eu.apelido ? 'conta' : 'apelido') : 'entrar');
+  $('b-conta').onclick = daAbertura.onclick = () => mostra(eu ? (eu.apelido ? 'conta' : 'apelido') : 'entrar');
   // Ao trocar de aba ou fechar, tenta guardar o que falta.
   document.addEventListener('visibilitychange', () => { if (document.hidden && sujo && eu) envia(); });
 
   const q = new URLSearchParams(location.search), verificador = q.get('neon_auth_session_verifier'), falhou = q.has('entrar') || q.has('error');
   if (verificador || falhou) history.replaceState(null, '', location.pathname);
   const pronto = carrega(verificador).then((existe) => {
-    $('b-conta').hidden = !existe; if (!existe) return;
+    $('b-conta').hidden = daAbertura.hidden = !existe; if (!existe) return;
     if (falhou || (verificador && !eu)) { mostra('entrar'); falha('A entrada com o Google não terminou. Tente de novo.'); } else if (eu && !eu.apelido) mostra('apelido'); else if (verificador) mostra('conta', 'Pronto, você entrou.');
   });
   return { mudei: () => agenda(), pronto, get eu() { return eu; }, get situacao() { return { versao, sujo, naoSalvou }; } };
