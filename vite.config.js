@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 // As contas só existem no site. Para testá-las aqui, crie .env.contas com DATABASE_URL e NEON_AUTH_BASE_URL e rode com CONTAS=1.
 const contas = {
@@ -20,4 +21,17 @@ async function liga(s) {
     const c = res.headers.getSetCookie(); if (c.length) r.setHeader('Set-Cookie', c); r.end(Buffer.from(await res.arrayBuffer()));
   });
 }
-export default defineConfig({ plugins: [contas] });
+// Depois do build, escreve dist/semrede.js com a lista de arquivos que o aparelho guarda para jogar sem internet.
+const semRede = {
+  name: 'sem-rede', apply: 'build', closeBundle() {
+    const lista = {};
+    for (const d of readdirSync('dist', { recursive: true, withFileTypes: true })) {
+      if (!d.isFile() || d.name === 'semrede.js') continue;
+      const f = `${d.parentPath}/${d.name}`.replaceAll('\\', '/'), url = f.slice(f.indexOf('dist/') + 4);
+      lista[url === '/index.html' ? '/' : url] = createHash('sha256').update(readFileSync(f)).digest('base64');
+    }
+    const ordem = Object.fromEntries(Object.entries(lista).sort(([a], [b]) => (a < b ? -1 : 1)));
+    writeFileSync('dist/semrede.js', readFileSync('src/semrede.js', 'utf8').replace('__ARQUIVOS__', () => JSON.stringify(ordem)));
+  },
+};
+export default defineConfig({ plugins: [contas, semRede] });

@@ -5,6 +5,7 @@ import { pensa, dica } from './engine.js';
 import { NIVEIS } from './niveis.js';
 import * as som from './som.js';
 import { criaConta } from './conta.js';
+import './instala.js';
 import { criaRelogio, mostraTempo } from './relogio.js';
 import { criaVantagem, textoCp } from './vantagem.js';
 import { analisa, criaGrafico } from './analise.js';

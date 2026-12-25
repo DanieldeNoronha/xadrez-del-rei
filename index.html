@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="Xadrez del-Rei">
 <meta name="theme-color" content="#0d0907">
 <title>Xadrez del-Rei</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/icones/icone-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icones/icone-192.png">
+<link rel="manifest" href="/app.webmanifest">
 <link rel="apple-touch-icon" href="/icones/icone-180.png">
 <link rel="stylesheet" href="/src/estilo.css">
 </head>
@@ -20,7 +22,7 @@
   </div>
   <div id="ab-texto"><p class="ab-nome">Xadrez <span>del-Rei</span></p><p class="ab-lema">Peças de jacarandá entre os sinos e as serras de Minas</p></div>
   <div id="carregando"><p>Preparando as peças…</p></div>
-  <nav id="ab-botoes" aria-label="Início" hidden><button id="ab-continua" class="forte" hidden>Continuar a partida</button><button id="ab-jogar">Jogar</button><button id="ab-treino">Treino</button><button id="ab-conta" hidden>Entrar</button></nav>
+  <nav id="ab-botoes" aria-label="Início" hidden><button id="ab-continua" class="forte" hidden>Continuar a partida</button><button id="ab-jogar">Jogar</button><button id="ab-treino">Treino</button><button id="ab-conta" hidden>Entrar</button><button id="ab-instala" hidden>Instalar o jogo</button></nav>
 </section>
 
 <div id="vantagem" role="meter" aria-label="Vantagem das brancas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i></i><b></b></div>
@@ -142,7 +144,13 @@
     <p>Os exercícios do Treino vêm do <a href="https://database.lichess.org" target="_blank" rel="noopener">banco aberto do Lichess</a>, em domínio público (CC0).</p>
     <p>Os sons são gravações reais de peças de xadrez, em domínio público (CC0), de <a href="https://freesound.org/s/733927/" target="_blank" rel="noopener">JJTaynos</a>, <a href="https://freesound.org/s/629181/" target="_blank" rel="noopener">Amatsuuu</a> e <a href="https://freesound.org/s/755250/" target="_blank" rel="noopener">IENBA</a>, no Freesound.</p>
     <p>Também usamos three.js e three-bvh-csg (MIT) e chess.js (BSD-2).</p></details>
+  <button id="b-instala" class="largo" hidden>Instalar o jogo neste aparelho</button>
   <div class="linha"><button id="op-fecha" class="forte">Fechar</button></div>
 </dialog>
+<dialog id="d-instala"><h2>Instalar no iPhone ou iPad</h2>
+  <ol class="passos"><li>Toque em <b>Compartilhar</b>, o quadrado com a seta para cima. Se ele não aparecer, toque antes nos três pontos (<b>⋯</b>).</li>
+    <li>Role a lista e escolha <b>Adicionar à Tela de Início</b>.</li><li>Toque em <b>Adicionar</b>.</li></ol>
+  <p class="nota">Se a opção não aparecer, abra esta página no Safari. O jogo instalado começa do zero; entre com a sua conta nele para ver o progresso do Treino.</p>
+  <div class="linha"><button id="i-fecha" class="forte">Entendi</button></div></dialog>
 <script type="module" src="/src/jogo.js"></script>
 </body></html>

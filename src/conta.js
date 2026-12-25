@@ -112,5 +112,7 @@ export function criaConta({ dados, pref, mudou }) {
     $('b-conta').hidden = daAbertura.hidden = !existe; if (!existe) return;
     if (falhou || (verificador && !eu)) { mostra('entrar'); falha('A entrada com o Google não terminou. Tente de novo.'); } else if (eu && !eu.apelido) mostra('apelido'); else if (verificador) mostra('conta', 'Pronto, você entrou.');
   });
+  // Abriu sem internet: quando ela volta, entra na conta e guarda o que foi feito.
+  addEventListener('online', async () => { await pronto; if (eu) { if (sujo) envia(); } else if (await carrega()) $('b-conta').hidden = daAbertura.hidden = false; });
   return { mudei: () => agenda(), pronto, get eu() { return eu; }, get situacao() { return { versao, sujo, naoSalvou }; } };
 }
