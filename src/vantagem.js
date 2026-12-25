@@ -20,18 +20,22 @@ export function criaVantagem(el) {
     barra.style.setProperty('--p', pct.toFixed(1) + '%'); num.textContent = texto; el.classList.toggle('pretas', pct < 50);
     el.setAttribute('aria-valuenow', Math.round(pct)); el.setAttribute('aria-valuetext', fala); el.title = fala;
   }
+  const poeCp = (cp) => poe(emMate(cp) ? (cp > 0 ? 100 : 0) : Math.min(97, Math.max(3, chance(cp))), textoCp(cp), frase(cp));
+  const poeMate = (v) => poe(v ? 100 : 0, 'Mate', `Xeque-mate das ${v ? 'brancas' : 'pretas'}`);
   return {
+    /** Mostra um valor já calculado, na análise: { cp, mate, empate } ou undefined. */
+    valor(v) { this.para(); if (!v) poe(50, '…', 'Calculando'); else if (v.mate) poeMate(v.cp > 0); else if (v.empate) poe(50, '½', 'Empate'); else poeCp(v.cp); },
     para() { corte?.abort(); corte = null; chave = null; },
     /** `chess` na posição atual; `lances` em UCI. Só recalcula quando a posição muda. */
     async mostra(chess, lances) {
       const k = lances.join(' '); if (k === chave) return;
       chave = k; corte?.abort(); corte = null;
-      if (chess.isCheckmate()) { const v = chess.turn() === 'b'; return poe(v ? 100 : 0, 'Mate', `Xeque-mate das ${v ? 'brancas' : 'pretas'}`); }
+      if (chess.isCheckmate()) return poeMate(chess.turn() === 'b');
       if (chess.isGameOver()) return poe(50, '½', 'Empate');
       const a = (corte = new AbortController()), s = chess.turn() === 'w' ? 1 : -1;
       try {
         const r = await avalia(lances, a.signal, ms); if (!r || a.signal.aborted) return;
-        const cp = r.cp * s; poe(emMate(cp) ? (cp > 0 ? 100 : 0) : Math.min(97, Math.max(3, chance(cp))), textoCp(cp), frase(cp));
+        poeCp(r.cp * s);
       } catch (e) { console.error(e); if (!a.signal.aborted) { chave = null; poe(50, '?', 'O Stockfish não carregou'); } }
     },
   };

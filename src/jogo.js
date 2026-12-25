@@ -6,7 +6,8 @@ import { NIVEIS } from './niveis.js';
 import * as som from './som.js';
 import { criaConta } from './conta.js';
 import { criaRelogio, mostraTempo } from './relogio.js';
-import { criaVantagem } from './vantagem.js';
+import { criaVantagem, textoCp } from './vantagem.js';
+import { analisa, criaGrafico } from './analise.js';
 import * as treino from './treino.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,6 +22,7 @@ const chess = new Chess();
 // ritmo: 'minutos+segundos por lance' ou ''; caiu: cor que perdeu no tempo; tempos: [brancas, pretas] em ms depois de cada lance
 let jogo = { modo: 'maquina', lado: 'w', nivel: 1, desistiu: null, ritmo: '', caiu: null, tempos: [] };
 let T = null; // sessão de treino em andamento
+let A = null; // análise em andamento: { lances, vals, falhas, suspeitos, fundo, k, melhor, pronta, erro, corte }
 let mapa = {}, sel = null, ocupado = false, frente = 'w', sugestao = null, corte = null, versao = 0, arr = null, falha = '';
 let vista = 'minha'; // vista em uso: 'minha', 'cima' ou null quando a pessoa mexeu na câmera
 let c;
@@ -34,13 +36,13 @@ const uci = (m) => m.from + m.to + (m.promotion || '');
 const hist = () => chess.history({ verbose: true });
 const acabou = () => chess.isGameOver() || !!jogo.desistiu || !!jogo.caiu;
 const humano = (cor) => jogo.modo === 'dois' || cor === jogo.lado;
-const podeJogar = () => !ocupado && (!T || T.fase === 'joga') && !acabou() && humano(chess.turn());
-const salva = () => { if (!T) grava('xj-partida', { ...jogo, agora: [relogio.resta('w'), relogio.resta('b')], lances: hist().map(uci) }); };
+const podeJogar = () => !ocupado && !A && (!T || T.fase === 'joga') && !acabou() && humano(chess.turn());
+const salva = () => { if (!T && !A) grava('xj-partida', { ...jogo, agora: [relogio.resta('w'), relogio.resta('b')], lances: hist().map(uci) }); };
 
 /* ---------- relógio ---------- */
 const relogio = criaRelogio({ muda: telaRelogio, cai: (cor) => (T ? esgotou() : perdeNoTempo(cor)) });
 function telaRelogio() {
-  const tem = T ? T.tempo > 0 : !!jogo.ritmo; $('relogios').hidden = !tem; if (!tem) return;
+  const tem = T ? T.tempo > 0 : !!jogo.ritmo && !A; $('relogios').hidden = !tem; if (!tem) return;
   for (const cor of ['w', 'b']) {
     const e = $('rel-' + cor), r = relogio.resta(cor); e.hidden = !!T && cor !== jogo.lado;
     e.firstElementChild.textContent = T ? 'Tempo' : cor === 'w' ? 'Brancas' : 'Pretas'; const x = mostraTempo(r); if (e.lastElementChild.textContent !== x) e.lastElementChild.textContent = x;
@@ -101,6 +103,7 @@ function resultado() {
 const letra = { k: 'R', q: 'D', r: 'T', b: 'B', n: 'C' };
 const sanPt = (s) => s.replace(/[KQRBN]/g, (x) => letra[x.toLowerCase()]);
 function tela() {
+  if (A) return telaAnalise();
   const h = hist(), t = chess.turn(), xq = chess.inCheck() ? ' Xeque!' : '';
   $('modo').textContent = jogo.modo === 'dois' ? 'Duas pessoas, neste aparelho' : `Nível ${jogo.nivel + 1}, ${NIVEIS[jogo.nivel].nome}`;
   $('estado').textContent = falha || (acabou() ? resultado().join('. ').replace('!.', '!')
@@ -126,17 +129,19 @@ function tela() {
   }
   telaRelogio(); telaVantagem();
   $('b-desfaz').disabled = !h.length || (jogo.modo === 'maquina' && jogo.lado === 'b' && h.length < 2);
-  $('b-dica').disabled = !podeJogar(); $('b-desiste').disabled = acabou() || !h.length;
+  $('b-dica').disabled = !podeJogar(); $('b-desiste').disabled = !h.length;
+  const fim = !T && acabou(); $('b-dica').hidden = $('b-desiste').hidden = fim; $('b-analisa').hidden = !fim || h.length < 2;
   marcas();
 }
 const vantagem = criaVantagem($('vantagem'));
 function telaVantagem() { // no jogo online, só poderá ligar se os dois jogadores concordarem
   const b = document.body.classList, liga = !!pref.barra && !T, mudou = b.contains('barra') !== liga || b.contains('numero') !== !!pref.numero;
   b.toggle('barra', liga); b.toggle('numero', !!pref.numero); $('l-numero').hidden = !pref.barra; $('vantagem').classList.toggle('vira', frente === 'b');
-  if (mudou) { c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista) minhaVisao(false); }
-  if (liga) vantagem.mostra(chess, hist().map(uci)); else vantagem.para();
+  if (mudou) reenquadra();
+  if (A) { if (liga) vantagem.valor(A.vals[posicao()]); else vantagem.para(); } else if (liga) vantagem.mostra(chess, hist().map(uci)); else vantagem.para();
 }
-function mostraFim() { const [a, b] = resultado(); $('fim-titulo').textContent = a; $('fim-texto').textContent = b; abre($('d-fim')); }
+const reenquadra = () => { c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista) minhaVisao(false); };
+function mostraFim() { $('fim-analisa').hidden = hist().length < 2; const [a, b] = resultado(); $('fim-titulo').textContent = a; $('fim-texto').textContent = b; abre($('d-fim')); }
 function abre(d) { if (!d.open) d.showModal(); }
 
 /* ---------- lances ---------- */
@@ -255,7 +260,10 @@ c.ctl.addEventListener('start', () => { mexendo = true; });
 c.ctl.addEventListener('change', () => { if (mexendo) vista = null; });
 c.ctl.addEventListener('end', () => { mexendo = false; });
 const minhaVisao = (anima = true) => { if (c.plano) return vistaDeCima(anima); vista = 'minha'; return c.visao(pref.visao || c.padrao(), frente, anima); };
-const vistaDeCima = (anima = true) => { vista = 'cima'; return c.visao(c.deCima($('visoes').getBoundingClientRect()), frente, anima); };
+const vistaDeCima = (anima = true) => {
+  vista = 'cima'; const { right, bottom } = $('visoes').getBoundingClientRect(), rel = $('relogios'); // no celular em pé, o relógio também fica sobre o tabuleiro
+  return c.visao(c.deCima({ right, bottom: getComputedStyle(rel).position === 'fixed' ? Math.max(bottom, rel.getBoundingClientRect().bottom + 2) : bottom }), frente, anima);
+};
 function limpa() { versao++; relogio.para(); corte?.abort(); c.apressa(); ocupado = false; sel = sugestao = arr = ini = null; falha = ''; }
 function nova(o) {
   fechaTreino(); limpa(); jogo = { ...o, desistiu: null, caiu: null, tempos: [] }; chess.reset();
@@ -329,6 +337,81 @@ $('b-opcoes').onclick = () => { $('cam-salva').textContent = 'Salvar visão atua
 $('op-fecha').onclick = () => $('d-opcoes').close();
 $('cam-salva').onclick = () => { pref.visao = c.visaoAtual(frente); guarda(); $('cam-salva').textContent = 'Visão salva'; };
 $('cam-padrao').onclick = () => { pref.visao = null; guarda(); minhaVisao(); $('d-opcoes').close(); };
+
+/* ---------- análise da partida ---------- */
+const posicao = () => A.k - (A.melhor ? 1 : 0); // com o melhor lance à mostra, o tabuleiro volta um lance
+const numero = (k) => `${Math.ceil(k / 2)}${k % 2 ? '.' : '…'} ${sanPt(A.lances[k - 1].san)}`;
+const valorEm = (k) => { const v = A.vals[k]; return !v ? '…' : v.mate ? 'mate' : v.empate ? 'empate' : textoCp(v.cp); };
+const grafico = criaGrafico($('a-graf'), (k) => A && vai(k), (k) => (k ? `${numero(k)}  ${valorEm(k)}` : `Início  ${valorEm(0)}`));
+async function comecaAnalise() {
+  if ($('d-fim').open) $('d-fim').close();
+  limpa(); sincroniza(); const lances = hist(), n = lances.length;
+  const fim = chess.isCheckmate() ? { cp: chess.turn() === 'b' ? 10000 : -10000, mate: true } : chess.isGameOver() ? { cp: 0, empate: true } : null;
+  const a = (A = { lances, vals: [], falhas: Array(n + 1).fill(null), suspeitos: [], fundo: false, k: n, melhor: false, pronta: false, erro: false, corte: new AbortController() });
+  document.body.classList.add('analise'); reenquadra(); tela();
+  try {
+    a.pronta = await analisa(lances.map(uci), fim, a.corte.signal, (r) => { if (A === a) { Object.assign(a, r); tela(); } });
+  } catch (e) { console.error(e); a.erro = true; }
+  if (A === a) tela();
+}
+/** Leva o tabuleiro à posição depois do lance k; `melhor` mostra o que seria melhor no lugar dele. */
+function vai(k, melhor = false) {
+  k = Math.max(0, Math.min(A.lances.length, k)); melhor &&= k > 0; if (k === A.k && melhor === A.melhor) return;
+  A.k = k; A.melhor = melhor; c.apressa(); const de = hist().length, para = posicao();
+  while (chess.history().length > para) chess.undo();
+  for (let i = chess.history().length; i < para; i++) chess.move(lanceUci(uci(A.lances[i])));
+  sincroniza();
+  if (Math.abs(para - de) === 1) { // um lance só: a peça desliza
+    const m = A.lances[Math.max(para, de) - 1], [x, y] = para > de ? [m.from, m.to] : [m.to, m.from], g = mapa[y];
+    if (g) { g.position.copy(casaPos(x)); c.move(g, y, { ms: 170, altura: 0 }); } if (para > de) (m.captured ? som.bate : som.pousa)(m.piece);
+  }
+  tela();
+}
+const virada = (passo) => { for (let k = A.k + passo; k > 0 && k <= A.lances.length; k += passo) if (A.falhas[k]?.virada) return k; return 0; };
+function contaFalhas(cor) {
+  const f = A.falhas.filter((x, k) => x && A.lances[k - 1].color === cor), q = (nome, pl) => { const n = f.filter((x) => x.nome === nome).length; return n ? `${n} ${n > 1 ? pl : nome}` : ''; };
+  return [q('erro grave', 'erros graves'), q('erro', 'erros'), q('imprecisão', 'imprecisões')].filter(Boolean).join(', ') || 'nenhum erro';
+}
+function textoAnalise() {
+  if (A.erro) return 'A análise parou: o Stockfish não carregou. Saia e tente de novo.';
+  const { k } = A, f = A.falhas[k], antes = A.vals[k - 1];
+  if (A.melhor) return `Em vez de ${numero(k)}, o melhor era ${melhorSan(k)}, marcado em azul.`;
+  if (f) return `${numero(k)}: ${f.nome}. De ${valorEm(k - 1)} para ${valorEm(k)}. Melhor: ${melhorSan(k)}.`;
+  if (k === A.lances.length || !k) return A.pronta ? `Brancas: ${contaFalhas('w')}. Pretas: ${contaFalhas('b')}.` : 'Analisando. Você já pode ver os lances prontos.';
+  if (!A.vals[k]) return `${numero(k)}: ainda calculando.`;
+  if (A.suspeitos.includes(k)) return `${numero(k)}: pode ser um erro, conferindo. Vantagem: ${valorEm(k)}.`;
+  return `${numero(k)}: ${antes?.lance === uci(A.lances[k - 1]) ? 'o melhor lance' : 'bom lance'}. Vantagem: ${valorEm(k)}.`;
+}
+function melhorSan(k) { const x = new Chess(A.lances[k - 1].before); return sanPt(x.move(lanceUci(A.vals[k - 1].lance)).san); }
+function telaAnalise() {
+  const { k, lances, vals } = A, n = lances.length;
+  $('modo').textContent = A.pronta || A.erro ? 'Análise da partida' : A.fundo ? `Conferindo os erros: ${A.suspeitos.length}` : `Analisando: ${vals.length} de ${n + 1}`;
+  $('estado').textContent = textoAnalise(); grafico.desenha(vals, A.falhas); grafico.cursor(k);
+  const ol = $('lances'); ol.textContent = ''; let atual = null;
+  for (let i = 0; i < n; i += 2) {
+    const li = document.createElement('li'), s = document.createElement('span'); s.textContent = `${i / 2 + 1}.`; li.append(s);
+    for (const j of [i + 1, i + 2]) {
+      const b = document.createElement('span'); if (j <= n) { const f = A.falhas[j]; b.dataset.k = j; b.textContent = sanPt(lances[j - 1].san); if (f) { const u = document.createElement('b'); u.textContent = f.sinal; u.className = f.grave ? 'grave' : f.virada ? 'virada' : ''; b.append(u); b.title = f.nome; } if (j === k) { b.className = 'atual'; atual = b; } }
+      li.append(b);
+    }
+    ol.append(li);
+  }
+  if (atual) { const r = ol.getBoundingClientRect(), q = atual.getBoundingClientRect(); ol.scrollTop += q.top - r.top - r.height / 2; ol.scrollLeft += q.left - r.left - r.width / 2; }
+  $('a-volta').disabled = !k; $('a-avanca').disabled = k === n; $('a-erro-ant').disabled = !virada(-1); $('a-erro-prox').disabled = !virada(1);
+  const tem = k && vals[k - 1]?.lance && vals[k - 1].lance !== uci(lances[k - 1]); $('a-melhor').disabled = !tem; $('a-melhor').textContent = A.melhor ? 'Ver o jogado' : 'Ver o melhor';
+  sugestao = A.melhor ? vals[k - 1].lance : null; telaRelogio(); telaVantagem(); marcas();
+}
+function saiDaAnalise() {
+  A.corte.abort(); vai(A.lances.length); c.apressa(); A = null; sugestao = null; document.body.classList.remove('analise'); sincroniza(); reenquadra(); tela();
+}
+$('fim-analisa').onclick = $('b-analisa').onclick = () => { som.prepara(); comecaAnalise(); };
+$('a-sair').onclick = saiDaAnalise; $('a-volta').onclick = () => vai(A.k - 1); $('a-avanca').onclick = () => vai(A.k + 1);
+$('a-erro-ant').onclick = () => vai(virada(-1)); $('a-erro-prox').onclick = () => vai(virada(1)); $('a-melhor').onclick = () => vai(A.k, !A.melhor);
+$('lances').onclick = (e) => { const k = e.target.closest('[data-k]')?.dataset.k; if (A && k) vai(+k); };
+addEventListener('keydown', (e) => {
+  if (!A || document.querySelector('dialog[open]')) return; const k = { ArrowLeft: A.k - 1, ArrowRight: A.k + 1, Home: 0, End: A.lances.length }[e.key];
+  if (k !== undefined) { e.preventDefault(); vai(k); }
+});
 
 /* ---------- treino ---------- */
 let banco = null; const dados = { ...treino.vazio(), ...le('xj-treino', {}) };
@@ -444,4 +527,4 @@ addEventListener('pagehide', salva);
 requestAnimationFrame(() => requestAnimationFrame(() => { $('carregando').remove(); if (retomou) { ligaRelogio(); vezDaMaquina(); } else dialogoNova(); }));
 let larg = innerWidth > innerHeight; addEventListener('resize', () => { const l = innerWidth > innerHeight; c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista || l !== larg) minhaVisao(false); larg = l; });
 conta = criaConta({ dados, pref, mudou() { grava('xj-treino', dados); grava('xj-pref', pref); mostraPref(); aplica(); mudaPlano(); telaVantagem(); marcas(); } });
-if (import.meta.env.DEV) window.xj = { conta, pref, c, chess, get jogo() { return jogo; }, get ocupado() { return ocupado; }, get mapa() { return mapa; }, get T() { return T; }, relogio, dados, comecaTreino, joga, eventos };
+if (import.meta.env.DEV) window.xj = { conta, pref, c, chess, get jogo() { return jogo; }, get ocupado() { return ocupado; }, get mapa() { return mapa; }, get T() { return T; }, get A() { return A; }, relogio, dados, comecaTreino, joga, eventos };

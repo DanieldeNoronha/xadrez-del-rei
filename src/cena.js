@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { criaGeometrias, atlas } from './pecas.js';
-import { criaFiguras } from './figuras.js';
+import { criaFiguras, criaTabuleiroPlano } from './figuras.js';
 import { materialPeca, materialPlano, aplicaCor, cores } from './madeira.js';
 
 export const casaPos = (c) => new THREE.Vector3(c.charCodeAt(0) - 97 - 3.5, 0, 3.5 - (c.charCodeAt(1) - 49));
@@ -118,23 +118,25 @@ export async function criaCena(el) {
     g.userData = { tipo, cor, malha: m, sombra: s }; m.userData.peca = g;
     veste(g); cena.add(g); pecas.add(g); sombra(); return g;
   }
-  // tabuleiro 2D: a mesma cena vista de cima, com uma figura deitada no lugar de cada peça
+  // tabuleiro 2D: vista de cima, com casas lisas no lugar da madeira e uma figura deitada no lugar de cada peça
+  const liso = criaTabuleiroPlano(); liso.casas.visible = false; cena.add(liso.casas); coords.add(...liso.letras);
   let plano = false, figuras = null; const matFig = new Map();
   function veste(g) {
     const u = g.userData; u.malha.visible = !plano; u.sombra.visible = !plano && g.position.y < 0.25; if (u.figura) u.figura.visible = plano;
     if (!plano) return;
-    const f = figuras[u.cor === 'w' ? 'w-' + tomClaro : 'b'][u.tipo];
+    const f = figuras[u.cor][u.tipo];
     if (!matFig.has(f)) matFig.set(f, new THREE.MeshBasicMaterial({ map: f.textura, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }));
     if (!u.figura) { u.figura = new THREE.Mesh(qd, matFig.get(f)); u.figura.position.y = 0.01; g.add(u.figura); }
     u.figura.material = matFig.get(f); u.figura.scale.setScalar(f.lado);
   }
   function definePlano(v) {
-    if (v) figuras ??= criaFiguras(geo, relevo, ambiente);
-    plano = v; ctl.enableRotate = ctl.enableZoom = ctl.enablePan = !v; for (const g of pecas) veste(g); for (const m of coords.children) m.visible = true; sombra();
+    if (v) figuras ??= criaFiguras(() => pede());
+    plano = v; ctl.enableRotate = ctl.enableZoom = ctl.enablePan = !v; for (const g of pecas) veste(g); for (const m of coords.children) m.visible = !m.userData.plano === !v;
+    liso.casas.visible = v; mesa.visible = moldura.visible = casas.visible = !v; sombra();
   }
   function emPe() { // as figuras ficam sempre de pé para quem olha, inclusive enquanto o tabuleiro gira
     const th = Math.atan2(cam.position.x - ctl.target.x, cam.position.z - ctl.target.z);
-    for (const m of coords.children) m.visible = Math.cos(th - m.rotation.z) > 0; // só as letras e números que estão de pé
+    for (const m of coords.children) m.visible = !!m.userData.plano && Math.cos(th - m.rotation.z) > 0; // só as letras e números que estão de pé
     for (const g of cena.children) if (g.userData.figura) { g.userData.figura.rotation.y = th - g.rotation.y; g.userData.figura.renderOrder = g.position.y > 0.05 ? 60 : 50; }
   }
   function remove(g) { cena.remove(g); g.userData.malha.material.dispose(); pecas.delete(g); sombra(); }
@@ -150,7 +152,7 @@ export async function criaCena(el) {
   const prova = new THREE.PerspectiveCamera();
   function enquadra(phi, z, topo = 0, esq = 0) { // pixels reservados em cima e à esquerda (só na vista de cima)
     prova.fov = cam.fov; prova.aspect = cam.aspect; prova.updateProjectionMatrix();
-    const pts = []; for (const x of [-4.8, 4.8]) pts.push([x, -0.3, 4.8], [x, 0, -4.8], [x * 0.8, plano ? 0 : 1.9, -3.5]);
+    const pts = plano ? [[-4, 0, -4], [4, 0, -4], [-4, 0, 4], [4, 0, 4]] : []; if (!plano) for (const x of [-4.8, 4.8]) pts.push([x, -0.3, 4.8], [x, 0, -4.8], [x * 0.8, 1.9, -3.5]);
     let a = 8, b = 45, x = 0;
     for (let i = 0; i < 24; i++) {
       const d = (a + b) / 2; const px = d * Math.tan(cam.fov * Math.PI / 360) / el.clientHeight; x = -esq * px; if (topo) z = -topo * px;
@@ -162,7 +164,7 @@ export async function criaCena(el) {
   const padrao = () => (cam.aspect >= 1 ? enquadra(0.8, 0.1) : enquadra(0.6, 0));
   // se os botões do canto (retângulo r) cobririam o tabuleiro, ele se desloca para o lado que o deixa maior
   function deCima(r) {
-    const o = enquadra(0.001, 0), meia = 4.95 / (o.d * Math.tan(cam.fov * Math.PI / 360)) * el.clientHeight / 2;
+    const o = enquadra(0.001, 0), meia = (plano ? 4.1 : 4.95) / (o.d * Math.tan(cam.fov * Math.PI / 360)) * el.clientHeight / 2;
     const cobre = r && el.clientWidth / 2 - meia < r.right && el.clientHeight / 2 - meia < r.bottom;
     if (!cobre) return o;
     const baixo = enquadra(0.001, 0, r.bottom), lado = enquadra(0.001, 0, 0, r.right);
@@ -235,7 +237,7 @@ export async function criaCena(el) {
   function captura(g) {
     pecas.delete(g); g.userData.sombra.visible = false;
     const a = g.position.clone(), lado = g.userData.cor === 'w' ? -1 : 1, b = new THREE.Vector3(6.6 * lado, 0, a.z);
-    return anim(480, (k) => { g.position.lerpVectors(a, b, k * k); g.position.y = (plano ? 0.06 : 1.5) * Math.sin(Math.PI * Math.min(1, k * 0.8)) ; g.scale.setScalar(1 - suaveFim(k)); sombra(); })
+    return anim(480, (k) => { if (!plano) g.position.lerpVectors(a, b, k * k); g.position.y = (plano ? 0.001 : 1.5) * Math.sin(Math.PI * Math.min(1, k * 0.8)) ; g.scale.setScalar(1 - suaveFim(k)); sombra(); })
       .then(() => { cena.remove(g); g.userData.malha.material.dispose(); });
   }
   const suaveFim = (k) => { const t = Math.max(0, (k - 0.55) / 0.45); return Math.min(0.999, t * t); };

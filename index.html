@@ -22,13 +22,17 @@
   <div id="relogios" hidden>
     <div id="rel-b" class="rel"><span>Pretas</span><b role="timer"></b></div><div id="rel-w" class="rel"><span>Brancas</span><b role="timer"></b></div></div>
   <div id="capturas"><p id="cap-b" aria-label="Peças capturadas pelas brancas"></p><p id="cap-w" aria-label="Peças capturadas pelas pretas"></p></div>
+  <div id="a-graf" class="so-analise" role="slider" tabindex="0" aria-label="Gráfico da vantagem. A parte clara é a chance das brancas" aria-valuemin="0"></div>
+  <p id="a-nota" class="so-analise">A parte clara é a chance das brancas. Os pontos são os erros. Clique para ir ao lance.</p>
   <ol id="lances" aria-label="Lances da partida" tabindex="0"></ol>
   <div class="linha so-partida">
-    <button id="b-desfaz">Desfazer</button><button id="b-dica">Dica</button><button id="b-desiste">Desistir</button>
+    <button id="b-desfaz">Desfazer</button><button id="b-dica">Dica</button><button id="b-desiste">Desistir</button><button id="b-analisa" hidden>Analisar partida</button>
   </div>
+  <div class="linha so-analise" id="a-passos">
+    <button id="a-erro-ant">Erro anterior</button><button id="a-volta" aria-label="Lance anterior" title="Lance anterior">‹</button><button id="a-avanca" aria-label="Próximo lance" title="Próximo lance">›</button><button id="a-erro-prox">Próximo erro</button></div>
   <div class="linha so-treino">
     <button id="t-ajuda">Ajuda</button><button id="t-solucao">Solução</button><button id="t-proximo" class="forte">Próximo</button></div>
-  <div class="linha" id="menu"><button id="b-nova" class="forte so-partida">Nova partida</button><button id="t-sair" class="so-treino">Sair do treino</button><button id="b-treino">Treino</button><button id="b-opcoes">Opções</button><button id="b-conta" hidden>Entrar</button></div>
+  <div class="linha" id="menu"><button id="b-nova" class="forte so-partida">Nova partida</button><button id="t-sair" class="so-treino">Sair do treino</button><button id="a-melhor" class="forte so-analise">Ver o melhor</button><button id="a-sair" class="so-analise">Sair</button><button id="b-treino" class="fora-analise">Treino</button><button id="b-opcoes">Opções</button><button id="b-conta" class="fora-analise" hidden>Entrar</button></div>
 </aside>
 
 <nav id="visoes" aria-label="Câmera">
@@ -57,7 +61,7 @@
   <button data-p="q">Dama</button><button data-p="r">Torre</button><button data-p="b">Bispo</button><button data-p="n">Cavalo</button></div></dialog>
 
 <dialog id="d-fim"><h2 id="fim-titulo"></h2><p id="fim-texto"></p>
-  <div class="linha"><button id="fim-ver">Ver o tabuleiro</button><button id="fim-nova" class="forte">Nova partida</button></div></dialog>
+  <div class="linha"><button id="fim-ver">Ver o tabuleiro</button><button id="fim-analisa">Analisar partida</button><button id="fim-nova" class="forte">Nova partida</button></div></dialog>
 
 <dialog id="d-treino"><form method="dialog">
   <h2>Treino</h2>
@@ -105,7 +109,7 @@
 
 <dialog id="d-opcoes">
   <h2>Opções</h2>
-  <fieldset><legend>Madeira clara</legend><div class="escolha">
+  <fieldset class="so-3d"><legend>Madeira clara</legend><div class="escolha">
     <label><input type="radio" name="tom" value="marfim"><span>Pau-marfim</span></label>
     <label><input type="radio" name="tom" value="mel"><span>Mel, como nas imagens</span></label></div></fieldset>
   <fieldset><legend>Som das peças</legend><div class="escolha">
@@ -118,7 +122,7 @@
   <label class="marca"><input type="checkbox" id="o-barra"> Barra de vantagem, que mostra quem está melhor (não aparece no Treino)</label>
   <label class="marca" id="l-numero"><input type="checkbox" id="o-numero"> Mostrar o número na barra. Cada 1,0 vale cerca de um peão</label>
   <label class="marca"><input type="checkbox" id="o-legais"> Mostrar os lances possíveis</label>
-  <label class="marca"><input type="checkbox" id="o-coords"> Mostrar letras e números na moldura</label>
+  <label class="marca"><input type="checkbox" id="o-coords"> Mostrar letras e números no tabuleiro</label>
   <label class="marca"><input type="checkbox" id="o-gira"> Entre duas pessoas, girar o tabuleiro a cada lance</label>
   <label class="marca"><input type="checkbox" id="o-leve"> Gráficos mais leves, para aparelhos lentos</label>
   <fieldset class="so-3d"><legend>Câmera</legend><p class="nota">Arraste fora das peças para girar, use a roda ou dois dedos para aproximar e o botão direito para deslocar.</p>

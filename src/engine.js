@@ -14,7 +14,7 @@ function criaMotor() {
     });
     return pronto;
   }
-  return function busca(lances, { prof, linhas = 1, ms }, sinal) {
+  return function busca(lances, { prof, linhas = 1, ms, zera }, sinal) {
     const tarefa = async () => {
       if (sinal?.aborted) return null;
       await inicia();
@@ -29,6 +29,7 @@ function criaMotor() {
             ok(sinal?.aborted ? null : r);
           }
         };
+        if (zera) w.postMessage('ucinewgame'); // esquece os cálculos anteriores, para o resultado ser sempre o mesmo
         w.postMessage('setoption name MultiPV value ' + linhas);
         w.postMessage('position startpos' + (lances.length ? ' moves ' + lances.join(' ') : ''));
         w.postMessage(`go depth ${prof}` + (ms ? ` movetime ${ms}` : ''));
@@ -47,4 +48,4 @@ export async function pensa(nivel, lances, legais, sinal, teto) {
 }
 export async function dica(lances, sinal) { return (await juiz(lances, { prof: 16, ms: 900 }, sinal))?.[0].lance; }
 /** Avalia a posição: { lance, cp } do ponto de vista de quem joga, ou null se foi interrompida. */
-export async function avalia(lances, sinal, ms = 500) { return (await juiz(lances, { prof: 18, ms }, sinal))?.[0] || null; }
+export async function avalia(lances, sinal, ms = 500, prof = 18, zera = false) { return (await juiz(lances, { prof, ms, zera }, sinal))?.[0] || null; }
