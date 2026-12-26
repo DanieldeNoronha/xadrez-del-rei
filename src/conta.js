@@ -26,8 +26,14 @@ export function criaConta({ dados, pref, mudou }) {
     for (const f of caixa.querySelectorAll('[data-tela]')) f.hidden = f.dataset.tela !== tela;
     $('c-aviso').textContent = aviso; $('c-aviso').classList.remove('erro');
     for (const e of caixa.querySelectorAll('.c-email')) e.textContent = eu?.email || email;
-    if (tela === 'conta') { $('c-apelido-atual').textContent = eu.apelido || 'Jogador'; situacao(); }
+    if (tela === 'conta') { $('c-apelido-atual').textContent = eu.apelido || 'Jogador'; situacao(); $('c-rating').textContent = ''; if (eu.apelido) placar(); }
     if (!caixa.open) caixa.showModal(); caixa.querySelector(`[data-tela="${tela}"] input:not([type=hidden])`)?.focus();
+  }
+  /** Rating e resultados, sempre lidos do servidor. */
+  async function placar() {
+    const r = await api('partida/procura'); if (!r.ok || !eu || !('rating' in r.d)) return null; const p = (eu.placar = r.d), n = (k, um, varios) => `${k} ${k === 1 ? um : varios}`;
+    $('c-rating').textContent = p.jogos ? `Rating ${p.rating}${p.provisorio ? ', provisório' : ''}. ${n(p.jogos, 'partida', 'partidas')}: ${n(p.vitorias, 'vitória', 'vitórias')}, ${n(p.empates, 'empate', 'empates')} e ${n(p.jogos - p.vitorias - p.empates, 'derrota', 'derrotas')}.` : `Rating inicial ${p.rating}. Você ainda não jogou valendo pontos.`;
+    return p;
   }
   const falha = (t) => { $('c-aviso').textContent = t; $('c-aviso').classList.add('erro'); };
   const situacao = () => { $('c-situacao').textContent = naoSalvou ? 'O último progresso ainda não foi guardado. Vou tentar de novo.' : sujo || indo ? 'Guardando o progresso…' : 'Progresso do Treino e opções guardados na conta.'; };
@@ -114,5 +120,5 @@ export function criaConta({ dados, pref, mudou }) {
   });
   // Abriu sem internet: quando ela volta, entra na conta e guarda o que foi feito.
   addEventListener('online', async () => { await pronto; if (eu) { if (sujo) envia(); } else if (await carrega()) $('b-conta').hidden = daAbertura.hidden = false; });
-  return { mudei: () => agenda(), pronto, get eu() { return eu; }, get existe() { return !$('b-conta').hidden; }, get situacao() { return { versao, sujo, naoSalvou }; } };
+  return { mudei: () => agenda(), pronto, placar, get eu() { return eu; }, get existe() { return !$('b-conta').hidden; }, get situacao() { return { versao, sujo, naoSalvou }; } };
 }

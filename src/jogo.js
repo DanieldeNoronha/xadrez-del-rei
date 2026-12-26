@@ -26,6 +26,7 @@ const chess = new Chess();
 let jogo = { modo: 'maquina', lado: 'w', nivel: 3, desistiu: null, ritmo: '', caiu: null, tempos: [] };
 let T = null; // sessão de treino em andamento
 let O = null; // partida online: { id, chave, s: último estado do servidor, fim, liga, rede, aplicando, t0, base, aviso }
+let B = null; // busca de adversário: { ritmo, chave, t0, rede, tique }
 let A = null; // análise em andamento: { lances, vals, falhas, suspeitos, fundo, k, melhor, pronta, erro, corte }
 let mapa = {}, sel = null, ocupado = false, frente = 'w', sugestao = null, corte = null, versao = 0, arr = null, falha = '';
 let vista = 'minha'; // vista em uso: 'minha', 'cima' ou null quando a pessoa mexeu na câmera
@@ -49,7 +50,7 @@ function telaRelogio() {
   const tem = T ? T.tempo > 0 : !!jogo.ritmo && !A; $('relogios').hidden = !tem; if (!tem) return;
   for (const cor of ['w', 'b']) {
     const e = $('rel-' + cor), r = relogio.resta(cor); e.hidden = !!T && cor !== jogo.lado;
-    e.firstElementChild.textContent = T ? 'Tempo' : O?.s ? O.s.nomes[cor] || 'Seu amigo' : cor === 'w' ? 'Brancas' : 'Pretas'; const x = mostraTempo(r); if (e.lastElementChild.textContent !== x) e.lastElementChild.textContent = x;
+    e.firstElementChild.textContent = T ? 'Tempo' : O?.s ? O.s.nomes[cor] || 'Seu amigo' : cor === 'w' ? 'Brancas' : 'Pretas'; const em = e.children[1], pts = !T && O?.s?.ratings?.[cor]; em.hidden = !pts; em.textContent = pts || ''; const x = mostraTempo(r); if (e.lastElementChild.textContent !== x) e.lastElementChild.textContent = x;
     e.classList.toggle('vez', relogio.ativo === cor); e.classList.toggle('pouco', r < (T ? 10000 : 20000));
   }
   $('relogios').classList.toggle('vira', frente === 'b');
@@ -147,6 +148,17 @@ function telaVantagem() { // na partida online, só liga se os dois jogadores co
   if (A) { if (liga) vantagem.valor(A.vals[posicao()]); else vantagem.para(); } else if (liga) vantagem.mostra(chess, hist().map(uci)); else vantagem.para();
 }
 const reenquadra = () => { c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista) minhaVisao(false); };
+/** No celular em pé, o tabuleiro ocupa exatamente o que sobra entre os botões de cima e o painel. Dentro do mesmo modo o painel só cresce, para o tabuleiro não pular. */
+let caso = '', faixas = '';
+function medeFaixas() {
+  const e = document.documentElement.style, b = document.body.classList, p = $('painel');
+  if (!matchMedia('(max-width:820px) and (min-height:521px)').matches) { e.removeProperty('--pe'); e.removeProperty('--topo'); caso = faixas = ''; return; }
+  const k = [innerWidth, innerHeight, b.contains('treino'), b.contains('analise'), b.contains('online'), $('relogios').hidden].join();
+  if (k !== caso) { caso = k; e.setProperty('--pe', '0px'); }
+  const pe = p.offsetHeight, topo = Math.ceil($('visoes').getBoundingClientRect().bottom + 6), f = pe + ',' + topo;
+  e.setProperty('--pe', pe + 'px'); e.setProperty('--topo', topo + 'px');
+  if (f !== faixas) { faixas = f; reenquadra(); }
+}
 function mostraFim() { telaRevanche(); $('fim-analisa').hidden = hist().length < 2; const [a, b] = resultado(); $('fim-titulo').textContent = a; $('fim-texto').textContent = b; abre($('d-fim')); }
 function abre(d) { if (!d.open) d.showModal(); }
 
@@ -268,8 +280,8 @@ c.ctl.addEventListener('change', () => { if (mexendo) vista = null; });
 c.ctl.addEventListener('end', () => { mexendo = false; });
 const minhaVisao = (anima = true) => { if (c.plano) return vistaDeCima(anima); vista = 'minha'; return c.visao(pref.visao || c.padrao(), frente, anima); };
 const vistaDeCima = (anima = true) => {
-  vista = 'cima'; const { right, bottom } = $('visoes').getBoundingClientRect(), rel = $('relogios'); // no celular em pé, o relógio também fica sobre o tabuleiro
-  return c.visao(c.deCima({ right, bottom: getComputedStyle(rel).position === 'fixed' ? Math.max(bottom, rel.getBoundingClientRect().bottom + 2) : bottom }), frente, anima);
+  vista = 'cima'; const { right, bottom } = $('visoes').getBoundingClientRect(), q = $('cena').getBoundingClientRect();
+  return c.visao(c.deCima({ right: right - q.left, bottom: bottom - q.top }), frente, anima);
 };
 function limpa() { versao++; relogio.para(); corte?.abort(); c.apressa(); ocupado = false; sel = sugestao = arr = ini = null; falha = ''; }
 function nova(o) {
@@ -300,20 +312,27 @@ $('b-desiste').onclick = () => {
   limpa(); jogo.desistiu = jogo.modo === 'dois' ? chess.turn() : jogo.lado; sincroniza(); salva(); som.fim(); tela(); mostraFim();
 };
 const radio = (n, v) => { const q = document.querySelector(`input[name=${n}]${v ? `[value=${v}]` : ':checked'}`); if (v) q.checked = true; return q.value; };
-const nomeNivel = () => { $('nivel-nome').textContent = `${+$('nivel').value + 1}, ${NIVEIS[$('nivel').value].nome}`; const m = radio('modo'), on = m === 'online', dono = conta?.eu?.apelido;
-  $('so-maquina').hidden = m !== 'maquina'; $('n-lado').hidden = m === 'dois'; $('so-online').hidden = !on; $('n-apelido-campo').hidden = !!dono; $('n-apelido').disabled = !on || !!dono; $('nova-ok').textContent = on ? 'Criar convite' : 'Começar';
-  $('ritmo').lastElementChild.disabled = on; if (on && !$('ritmo').value) $('ritmo').value = '10+0'; };
+let pedindoPlacar = false; // o rating chega depois: a janela pode abrir antes da conta
+const puxaPlacar = () => { if (pedindoPlacar || !conta?.eu?.apelido) return; pedindoPlacar = true; conta.placar().then((p) => { pedindoPlacar = false; if (p && $('d-nova').open) nomeNivel(); }, () => { pedindoPlacar = false; }); };
+const nomeNivel = () => { $('nivel-nome').textContent = `${+$('nivel').value + 1}, ${NIVEIS[$('nivel').value].nome}`; const m = radio('modo'), on = m === 'online', dono = conta?.eu?.apelido, pro = m === 'procura', p = conta?.eu?.placar;
+  $('so-maquina').hidden = m !== 'maquina'; $('n-lado').hidden = m === 'dois' || pro; $('so-rating').hidden = !pro; $('so-online').hidden = !on; $('n-apelido-campo').hidden = !!dono; $('n-apelido').disabled = !on || !!dono; $('nova-ok').textContent = on ? 'Criar convite' : pro ? (dono ? 'Procurar' : 'Entrar na conta') : 'Começar';
+  if (pro && dono && !p) puxaPlacar();
+  $('r-meu').textContent = !dono ? 'As partidas com rating são só para quem tem conta. O cadastro é gratuito.' : p ? `Seu rating é ${p.rating}${p.provisorio ? ', ainda provisório' : ''}. As cores são sorteadas.` : 'As cores são sorteadas.';
+  $('ritmo').lastElementChild.disabled = on || pro; if ((on || pro) && !$('ritmo').value) $('ritmo').value = '10+0'; };
 $('d-nova').oninput = nomeNivel;
-function dialogoNova() { const on = !!conta?.existe; $('l-online').hidden = !on; $('n-apelido').value = le('xj-apelido', {}).a || ''; $('nivel').value = jogo.nivel; radio('modo', jogo.modo === 'online' && !on ? 'maquina' : jogo.modo); radio('lado', jogo.lado); $('ritmo').value = pref.ritmo; nomeNivel(); $('d-nova').returnValue = ''; abre($('d-nova')); }
+function dialogoNova() { const on = !!conta?.existe; $('l-online').hidden = $('l-procura').hidden = !on; puxaPlacar(); $('n-apelido').value = le('xj-apelido', {}).a || ''; $('nivel').value = jogo.nivel; radio('modo', jogo.modo === 'online' ? (!on ? 'maquina' : O?.s?.vale ? 'procura' : 'online') : jogo.modo); radio('lado', jogo.lado); $('ritmo').value = pref.ritmo; nomeNivel(); $('d-nova').returnValue = ''; abre($('d-nova')); }
 $('b-nova').onclick = dialogoNova;
 $('d-nova').onclose = () => {
   if ($('d-nova').returnValue === 'treino') return dialogoTreino();
   if ($('d-nova').returnValue !== 'ok') return;
-  som.prepara(); pref.ritmo = $('ritmo').value; guarda(); const l = radio('lado'); if (radio('modo') === 'online') return criaConvite(l); nova({ ritmo: pref.ritmo, modo: radio('modo'), nivel: +$('nivel').value, lado: l === 's' ? (Math.random() < 0.5 ? 'w' : 'b') : l });
+  som.prepara(); pref.ritmo = $('ritmo').value; guarda(); const l = radio('lado'); if (radio('modo') === 'online') return criaConvite(l); if (radio('modo') === 'procura') return conta.eu?.apelido ? procuraAdversario(pref.ritmo) : $('b-conta').click(); nova({ ritmo: pref.ritmo, modo: radio('modo'), nivel: +$('nivel').value, lado: l === 's' ? (Math.random() < 0.5 ? 'w' : 'b') : l });
 };
 $('fim-ver').onclick = () => $('d-fim').close();
 $('fim-nova').onclick = () => { $('d-fim').close(); dialogoNova(); };
-$('fim-revanche').onclick = $('b-revanche').onclick = () => O?.liga.envia('revanche');
+$('fim-revanche').onclick = $('b-revanche').onclick = async () => {
+  const o = O, r = await o?.liga.envia('revanche'); if (!r || r.ok || O !== o) return;
+  if (r.codigo) o.semRevanche = r.frase; telaRevanche(); if (!$('d-fim').open) avisa(r.frase);
+};
 $('visoes').onclick = (e) => {
   const q = e.target.dataset.v; if (!q) return;
   if (q === 'plano') { pref.plano = !pref.plano; $('o-plano').checked = pref.plano; mudaPlano(); guarda(); }
@@ -517,7 +536,7 @@ $('t-sair').onclick = () => saiDoTreino(); $('b-treino').onclick = () => dialogo
 function fechaTreino() { T = null; document.body.classList.remove('treino'); }
 function saiDoTreino() { limpa(); fechaTreino(); const r = carrega(); minhaVisao(); tela(); if (r) { ligaRelogio(); vezDaMaquina(); } else dialogoNova(); }
 
-/* ---------- partida online, por convite ---------- */
+/* ---------- partida online: por convite ou com rating ---------- */
 const guardada = () => { const g = le('xj-online', {}); return g.id && g.chave ? g : null; };
 const esquece = () => { try { localStorage.removeItem('xj-online'); } catch { /* modo privado */ } };
 const linkDe = (id) => `${location.origin}/#partida=${id}`;
@@ -528,7 +547,7 @@ function comecaOnline({ id, chave }, s) {
   jogo = { modo: 'online', lado: s?.eu || 'w', nivel: jogo.nivel, desistiu: null, ritmo: s?.ritmo || '10+0', caiu: null, tempos: [] }; chess.reset(); frente = jogo.lado;
   grava('xj-online', { id, chave }); document.body.classList.add('online'); sincroniza(); minhaVisao();
   o.liga = acompanha({ id, chave, recebe: (x) => { if (O === o) { o.novo = x; aplicaOnline(); } }, rede: (b) => { if (O === o) { o.rede = b; tela(); } },
-    sumiu: () => { if (O === o) { esquece(); fechaOnline(); voltaLocal(); avisa('Esta partida não existe mais.'); } } });
+    sumiu: (codigo) => { if (O === o) { const v = o.s?.vale && codigo === 'CHEIA'; esquece(); fechaOnline(); voltaLocal(); avisa(v ? 'Esta partida continuou em outro aparelho, com a mesma conta.' : 'Esta partida não existe mais.'); } } });
   if (s) { o.novo = s; aplicaOnline(); } else tela();
 }
 function fechaOnline() { if (!O) return; O.liga.para(); O = null; document.body.classList.remove('online', 'online-viva'); if ($('d-convite').open) $('d-convite').close(); }
@@ -540,7 +559,7 @@ async function aplicaOnline() {
     while (O === o && o.novo && !A) {
       while (ocupado) { await espera(40); if (O !== o || A) return; }
       const s = o.novo; o.novo = null; const antes = o.s; o.s = s;
-      if (s.estado === 'cancelada') { const minha = o.saindo; esquece(); fechaOnline(); voltaLocal(); if (!minha) avisa(antes?.estado === 'jogo' ? 'O seu amigo saiu antes de a partida começar.' : 'O convite foi cancelado ou venceu.'); return; }
+      if (s.estado === 'cancelada') { const minha = o.saindo; esquece(); fechaOnline(); voltaLocal(); if (!minha) avisa(s.vale ? 'A partida foi cancelada, porque faltou o primeiro lance de um dos jogadores. Ninguém perdeu pontos.' : antes?.estado === 'jogo' ? 'O seu amigo saiu antes de a partida começar.' : 'O convite foi cancelado ou venceu.'); return; }
       if (s.proxima) { if ($('d-fim').open) $('d-fim').close(); comecaOnline({ id: s.proxima, chave: o.chave }); return; }
       jogo.lado = s.eu; jogo.ritmo = s.ritmo;
       if (!antes && frente !== s.eu) { frente = s.eu; minhaVisao(false); } // só agora se sabe a cor de quem voltou à partida
@@ -581,7 +600,7 @@ function telaOnline() {
   const { s } = O, viva = !!s && !acabou(), jogando = viva && s.estado === 'jogo', xq = chess.inCheck() ? ' Xeque!' : '', minha = chess.turn() === jogo.lado, n = hist().length;
   document.body.classList.toggle('online-viva', !O.fim); $('modo').textContent = s?.nomes && s.estado !== 'espera' ? `Contra ${doOutro()}` : 'Partida pela internet';
   $('estado').textContent = !O.rede ? 'Sem conexão. Tentando voltar à partida…' : !s ? 'Abrindo a partida…' : acabou() ? resultado().join('. ').replace('!.', '!') : s.estado === 'espera' ? 'Esperando o seu amigo abrir o link.'
-    : O.aviso || (s.empate === jogo.lado ? `Você propôs empate. ${minha ? 'Sua vez.' : `Esperando ${doOutro()}.`}` : s.ausente > 30000 && !minha ? `${doOutro()} está sem conexão. O relógio continua.` : minha ? `Sua vez, com as ${nomeCor[jogo.lado]}.${xq}` : `Vez de ${doOutro()}.${xq}`);
+    : O.aviso || (s.empate === jogo.lado ? `Você propôs empate. ${minha ? 'Sua vez.' : `Esperando ${doOutro()}.`}` : s.ausente > 30000 && !minha ? `${doOutro()} está sem conexão. O relógio continua.` : minha ? `Sua vez, com as ${nomeCor[jogo.lado]}.${s.vale && n < 2 ? ' Faça o primeiro lance em até 45 segundos.' : xq}` : `Vez de ${doOutro()}.${xq}`);
   $('b-convite').hidden = !(viva && s.estado === 'espera'); $('b-empate').hidden = !jogando; $('b-empate').disabled = n < 2 || s?.empate === jogo.lado;
   $('b-desiste').textContent = s?.estado === 'espera' ? 'Cancelar convite' : n < 2 ? 'Sair' : 'Desistir'; $('proposta').hidden = !(jogando && s.empate && s.empate !== jogo.lado); $('proposta').firstElementChild.textContent = `${doOutroOu()} propõe empate.`;
   telaRevanche();
@@ -590,8 +609,47 @@ const doOutroOu = () => (O.s ? doOutro() : '');
 function telaRevanche() {
   const pode = !!O?.fim, eu = O?.s?.revanche === jogo.lado, ele = !!O?.s?.revanche && !eu;
   for (const b of [$('fim-revanche'), $('b-revanche')]) { b.hidden = !pode; b.disabled = eu; b.textContent = eu ? 'Revanche pedida' : ele ? 'Aceitar revanche' : 'Revanche'; }
+  telaPontos(); if (pode && O.semRevanche) { $('fim-revanche').hidden = $('b-revanche').hidden = $('fim-pedido').hidden = true; $('fim-pedido').textContent = O.semRevanche; $('fim-pedido').hidden = false; return; }
   $('fim-pedido').hidden = !(pode && O.s.revanche); if (pode && O.s.revanche) $('fim-pedido').textContent = eu ? `Esperando ${doOutro()} aceitar a revanche.` : `${doOutro()} quer revanche, com as cores trocadas.`;
 }
+/** Pontos ganhos ou perdidos e saídas da tela, no fim da partida com rating. */
+function telaPontos() {
+  const s = O?.fim && O.s?.vale ? O.s : null, d = s?.deltas?.[jogo.lado]; $('fim-rating').hidden = !Number.isFinite(d); $('fim-saidas').hidden = !s?.saidas; if (!s?.saidas) return;
+  if (Number.isFinite(d)) $('fim-rating').textContent = `Seu rating: ${s.ratings[jogo.lado]} → ${s.ratings[jogo.lado] + d} (${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d)}).`;
+  const eu = s.saidas[jogo.lado], ele = s.saidas[jogo.lado === 'w' ? 'b' : 'w'], q = (n) => (n ? `${n} ${n === 1 ? 'vez' : 'vezes'}` : 'nenhuma vez');
+  $('fim-saidas').textContent = `Saídas da tela: você, ${q(eu)}; ${doOutro()}, ${q(ele)}.`;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && O?.s?.vale && O.s.estado === 'jogo' && !O.fim) fetch(`/api/partida/${O.id}/saiu`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Chave': O.chave }, body: '{}' }).catch(() => {});
+});
+/* ---------- busca de adversário: continua enquanto a pessoa joga contra o computador ou treina ---------- */
+const saiDaFila = (chave) => fetch('/api/partida/procura/sai', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chave }) }).catch(() => {});
+function paraBusca(avisaServidor = true) { if (!B) return; const { chave } = B; clearInterval(B.tique); B = null; telaBusca(); if (avisaServidor) saiDaFila(chave); }
+function telaBusca() {
+  $('busca').hidden = !B; if (!B) { if ($('d-procura').open) $('d-procura').close(); return; }
+  const s = Math.floor((Date.now() - B.t0) / 1000), t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; $('busca').firstElementChild.textContent = B.rede ? `Procurando adversário… ${t}` : 'Busca sem conexão…';
+  $('q-tempo').textContent = `${nomeRitmo(B.ritmo)}. Esperando há ${t}.`; const x = !B.rede ? 'Sem conexão. A busca continua quando a internet voltar.' : s < 60 ? 'Primeiro, o jogo procura alguém de força parecida com a sua.' : 'Ainda não apareceu ninguém. Agora vale adversário de qualquer força.';
+  if ($('q-texto').textContent !== x) $('q-texto').textContent = x;
+}
+async function procuraAdversario(ritmo) {
+  paraBusca(); if (await jaTem()) return;
+  const b = (B = { ritmo, chave: [...crypto.getRandomValues(new Uint8Array(24))].map((n) => n.toString(16).padStart(2, '0')).join(''), t0: Date.now(), rede: true }); b.tique = setInterval(telaBusca, 1000); telaBusca(); abre($('d-procura'));
+  while (B === b) {
+    const r = await pede('/procura', { metodo: 'POST', dados: { ritmo, chave: b.chave } }), p = r.ok && r.d.partida;
+    if (B !== b) { if (p) pede(`/${p.id}/desiste`, { metodo: 'POST', dados: {}, chave: b.chave }); return; } // achou no instante em que a pessoa cancelou
+    if (p) { paraBusca(false); return achouAdversario(p, b.chave); }
+    if (!r.ok && !r.rede && r.status !== 429) { paraBusca(false); return avisa(r.frase); }
+    b.rede = r.ok; telaBusca(); if (!r.ok) await espera(r.status === 429 ? 15000 : 3000);
+  }
+}
+function achouAdversario(p, chave) {
+  for (const d of document.querySelectorAll('dialog[open]')) { d.returnValue = ''; d.close(); }
+  if (A) saiDaAnalise(); comecaOnline({ id: p.id, chave }, p); som.acerta();
+  if (document.hidden) { const t = document.title; document.title = 'Sua partida começou!'; document.addEventListener('visibilitychange', () => { document.title = t; }, { once: true }); }
+}
+$('q-cancela').onclick = $('busca-cancela').onclick = () => paraBusca();
+$('q-joga').onclick = () => { $('d-procura').close(); if (O || !hist().length || acabou()) { dialogoNova(); radio('modo', 'maquina'); nomeNivel(); } };
+addEventListener('pagehide', () => { if (B) saiDaFila(B.chave); });
 async function desisteOnline() {
   const o = O, cedo = o.s?.estado === 'espera' || hist().length < 2; if (!confirm(o.s?.estado === 'espera' ? 'Cancelar este convite?' : cedo ? 'Sair desta partida?' : 'Desistir desta partida?') || O !== o || o.fim) return;
   o.saindo = true; const r = await o.liga.envia('desiste'); if (O === o && !r.ok) { o.saindo = false; o.aviso = r.frase; tela(); }
@@ -609,6 +667,7 @@ async function jaTem() {
 }
 const apelidoDe = (campo) => { const a = campo.value.trim(); if (a) grava('xj-apelido', { a }); return a; };
 async function criaConvite(lado) {
+  paraBusca();
   const apelido = apelidoDe($('n-apelido')), barra = $('n-barra').checked; $('v-texto').textContent = 'Criando o convite…'; $('v-pronto').hidden = true; abre($('d-convite'));
   if (await jaTem()) { $('d-convite').close(); return; }
   const r = await pede('', { metodo: 'POST', dados: { ritmo: pref.ritmo, lado, barra, apelido } });
@@ -627,7 +686,7 @@ let convite = null; // convite aberto por link: { id }
 async function abreConvite(id) {
   history.replaceState(null, '', location.pathname); if (O?.id === id) return; const g = guardada(); if (g?.id === id) return comecaOnline(g);
   await conta.pronto; const r = await pede('/' + id); if (!r.ok) return avisa(r.status === 503 ? 'As partidas pela internet só funcionam no site.' : r.frase);
-  if (await jaTem()) return; const { nome, cor, ritmo, barra } = r.d.convite, dono = conta.eu?.apelido; convite = { id };
+  paraBusca(); if (await jaTem()) return; const { nome, cor, ritmo, barra } = r.d.convite, dono = conta.eu?.apelido; convite = { id };
   $('e-titulo').textContent = `${nome} convidou você`; $('e-texto').textContent = `Você joga com as ${nomeCor[cor]}. Tempo para cada jogador: ${nomeRitmo(ritmo)}.`;
   $('e-apelido-campo').hidden = !!dono; $('e-apelido').disabled = !!dono; $('e-apelido').value = le('xj-apelido', {}).a || ''; $('e-dono').hidden = !dono; $('e-dono').textContent = `Você entra como ${dono}.`;
   $('e-barra-campo').hidden = !barra; $('e-barra').checked = false; $('e-erro').textContent = ''; abre($('d-entra'));
@@ -674,8 +733,9 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   if (location.hash === '#jogar') return guardada() ? entra(retomaOnline, false) : entra(retomou ? null : dialogoNova);
   atras.forEach((e) => { e.inert = true; }); const tem = retomou || !!guardada(); $('ab-continua').hidden = !tem; $('ab-botoes').classList.toggle('tem', tem); $('ab-botoes').hidden = false;
 }));
-let larg = innerWidth > innerHeight; addEventListener('resize', () => { const l = innerWidth > innerHeight; c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista || l !== larg) minhaVisao(false); larg = l; });
+{ const r = new ResizeObserver(medeFaixas); r.observe($('painel')); r.observe($('visoes')); const m = new MutationObserver(medeFaixas); m.observe(document.body, { attributes: true, attributeFilter: ['class'] }); m.observe($('relogios'), { attributes: true, attributeFilter: ['hidden'] }); }
+let larg = innerWidth > innerHeight; addEventListener('resize', () => { medeFaixas(); const l = innerWidth > innerHeight; c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista || l !== larg) minhaVisao(false); larg = l; });
 conta = criaConta({ dados, pref, mudou() { grava('xj-treino', dados); grava('xj-pref', pref); mostraPref(); aplica(); mudaPlano(); telaVantagem(); marcas(); } });
 // A resposta sobre as contas pode chegar com a janela "Nova partida" já aberta: a opção de jogar pela internet aparece na hora.
-new MutationObserver(() => { if ($('d-nova').open && conta.existe) { $('l-online').hidden = false; nomeNivel(); } }).observe($('b-conta'), { attributes: true, attributeFilter: ['hidden'] });
-if (import.meta.env.DEV) window.xj = { conta, pref, c, chess, get jogo() { return jogo; }, get ocupado() { return ocupado; }, get mapa() { return mapa; }, get T() { return T; }, get O() { return O; }, get A() { return A; }, relogio, dados, comecaTreino, joga, eventos };
+new MutationObserver(() => { if ($('d-nova').open && conta.existe) { $('l-online').hidden = $('l-procura').hidden = false; nomeNivel(); } }).observe($('b-conta'), { attributes: true, attributeFilter: ['hidden'] });
+if (import.meta.env.DEV) window.xj = { conta, pref, c, chess, get jogo() { return jogo; }, get ocupado() { return ocupado; }, get mapa() { return mapa; }, get T() { return T; }, get O() { return O; }, get B() { return B; }, get A() { return A; }, relogio, dados, comecaTreino, joga, eventos };

@@ -2,7 +2,7 @@
 
 Xadrez 3D no navegador, com peças e tabuleiro de madeira.
 
-- Partida contra o Stockfish em oito níveis ou entre duas pessoas no mesmo aparelho
+- Partida contra o Stockfish em 20 níveis ou entre duas pessoas no mesmo aparelho
 - Relógio com vários ritmos, dicas e opção de desfazer lances
 - Treino com 3.900 exercícios em 13 trilhas, com repetição do que você errou
 - Câmera ajustável e sons gravados de peças de xadrez reais

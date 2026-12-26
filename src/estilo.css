@@ -52,7 +52,7 @@ fieldset{border:0;padding:0}legend,.campo{padding:0;color:var(--fraco);display:b
 input[type=range]{width:100%;accent-color:var(--ouro);height:28px}.marca{display:flex;gap:10px;align-items:start}.marca input{accent-color:var(--ouro);width:18px;height:18px;flex:none;margin-top:2px}
 .nota{color:var(--fraco);margin:6px 0 10px}details p{margin-top:8px;color:var(--fraco)}a{color:var(--ouro)}summary{cursor:pointer}
 @media (max-width:820px){
-  .analise{--pe:284px}.analise #estado{min-height:44px;line-height:22px}#a-graf{height:52px}#a-nota{display:none}#a-passos button{font-size:14px}#a-passos #a-volta,#a-passos #a-avanca{flex-basis:44px}
+  .analise #estado{min-height:44px;line-height:22px}#a-graf{height:52px}#a-nota{display:none}#a-passos button{font-size:14px}#a-passos #a-volta,#a-passos #a-avanca{flex-basis:44px}
   #cena{inset:0 0 var(--pe) 0}
   .barra #cena,.barra.numero #cena{right:0;bottom:calc(var(--pe) + var(--faixa))}.barra{--faixa:10px}.barra.numero{--faixa:20px}
   #vantagem{inset:auto 0 var(--pe) 0;width:auto;height:var(--faixa);border-left:0;border-top:1px solid var(--borda);background:linear-gradient(#3d1c11,#54291a 45%,#2c130b)}
@@ -121,3 +121,27 @@ a.botao{flex:1;text-align:center;text-decoration:none;color:var(--texto);backgro
 @media (max-width:820px) and (max-height:520px),(max-height:480px){#proposta{display:block}#proposta .linha{margin-top:4px}}
 @media (max-width:820px){.online h1{white-space:nowrap}.online #modo{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}#proposta p{min-width:0;font-size:13px;line-height:1.25;overflow-wrap:anywhere}.online #estado:has(~ #proposta:not([hidden])){display:none}}
 @media (max-width:820px) and (max-height:520px),(max-height:480px){#proposta p{white-space:normal}}
+
+/* celular: nada fica sobre o tabuleiro, mesmo com a letra do aparelho aumentada. --topo e --pe são medidos em jogo.js */
+@media (max-width:820px),(max-height:480px){
+  #painel>*{flex:none}#painel h1{display:none}#painel header{display:block}#modo{margin:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #relogios,#relogios.vira{position:static;order:-1;flex-direction:row;gap:8px}#relogios.vira{flex-direction:row-reverse}#relogios[hidden]{display:none}
+  .rel{flex:1 1 0;min-width:0;gap:6px}.rel+.rel,#relogios.vira .rel+.rel{margin:0}.online .rel span{max-width:none}
+  #painel .linha{gap:6px}#painel .linha button{padding-inline:4px}
+}
+@media (max-width:820px) and (min-height:521px){
+  #cena{top:var(--topo,52px)}#visoes{left:8px;right:8px;top:6px;max-width:none}#visoes button{flex:1 1 auto;padding:4px 6px;min-height:38px}
+  #painel{height:auto;min-height:var(--pe);max-height:62vh;max-height:62dvh;overflow:hidden auto;padding-top:8px}
+}
+@media (max-width:820px) and (min-height:521px) and (max-height:700px){#capturas,body:not(.treino) #painel header{display:none}}
+@media (max-width:820px) and (max-height:520px),(max-height:480px){
+  #painel{padding:10px 14px;gap:7px}#capturas{display:none}#estado{font-size:14px;min-height:40px;line-height:20px}
+  #lances{display:flex;gap:12px;padding:5px 0;min-height:34px;overflow:auto hidden}#lances li{display:flex;gap:6px;white-space:nowrap}
+  #painel .linha button{font-size:13px;min-height:38px}
+  #relogios,#relogios.vira{gap:6px}.rel{padding:1px 6px;gap:4px;font-size:11.5px}.rel b{font-size:15px}
+}
+
+/* rating e busca de adversário */
+#busca{display:flex;align-items:center;gap:8px;padding:4px 6px 4px 12px;border:1px solid var(--ouro);border-radius:6px;background:#2b1c13}#busca p{flex:1;min-width:0;font-size:14px;font-variant-numeric:tabular-nums}#busca button{min-height:34px;padding:4px 10px}
+.rel em{flex:none;font-style:normal;font-size:13px;color:var(--fraco);font-variant-numeric:tabular-nums}
+#fim-rating{color:var(--ouro);font-weight:600}#q-tempo{font-variant-numeric:tabular-nums}#so-rating .nota{margin:4px 0}

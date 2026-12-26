@@ -1,10 +1,13 @@
-// Partida por convite: o servidor confere os lances, marca o tempo e decide o resultado.
+// Partida pela internet: o servidor confere os lances, marca o tempo e decide o resultado.
 import { createHash, randomBytes } from 'node:crypto';
 import { Chess } from 'chess.js';
 import { fimNoTabuleiro, fimPorTempo } from '../src/fim.js';
+import { pontos } from './rating.js';
+import { procura, entreEles, POR_DIA } from './procura.js';
 
 const RITMOS = ['1+0', '3+2', '5+0', '10+0', '15+10', '30+0', '60+0'];
 const FOLGA = 1500; // ms perdoados por lance: o tempo que a internet leva para entregar o lance do outro
+const PRAZO = 45000; // na partida com rating, tempo para cada um fazer o primeiro lance
 const ESPERA = 9000; // quanto um pedido de novidades fica aberto
 const resumo = (x) => createHash('sha256').update(x).digest('base64url');
 const outra = (c) => (c === 'w' ? 'b' : 'w');
@@ -22,6 +25,7 @@ export async function partida(req, url, rota, x) {
 async function atende(req, url, rota, x) {
   const { json, erro } = x, sql = x.banco(), [, id, acao] = rota.split('/');
   if (!id) return req.method === 'POST' ? cria(req, x, sql) : erro(404, 'NAO_EXISTE');
+  if (id === 'procura') return procura(req, acao, x, sql, { le, muda, mostra, resumo, novoId, RITMOS, Falha });
   if (!/^[\w-]{12}$/.test(id)) return erro(404, 'SEM_PARTIDA');
   const chave = req.headers.get('x-chave') || '', eu = (p) => (!chave ? null : p.w_chave === resumo(chave) ? 'w' : p.b_chave === resumo(chave) ? 'b' : null);
   if (req.method === 'GET' && !acao) {
@@ -36,6 +40,7 @@ async function atende(req, url, rota, x) {
   const d = await x.corpo(req, 1000); if (!d) return erro(400, 'PEDIDO_INVALIDO');
   if (acao === 'entra') return entra(req, x, sql, id, d);
   if (!Object.hasOwn(ACOES, acao ?? '')) return erro(404, 'NAO_EXISTE');
+  if (acao === 'revanche') await podeRevanche(sql, await le(sql, id));
   let cor; const p = await muda(sql, id, (q) => { cor = eu(q); if (!cor) throw new Falha(403, 'SEM_CHAVE'); return ACOES[acao](q, cor, d); });
   if (acao === 'revanche' && p.proxima) await criaRevanche(sql, p);
   return json(mostra(p, cor));
@@ -43,7 +48,9 @@ async function atende(req, url, rota, x) {
 function mostra(p, eu) {
   const o = outra(eu);
   return { id: p.id, estado: p.estado, ritmo: p.ritmo, barra: p.barra, eu, nomes: { w: p.w_nome, b: p.b_nome }, lances: lista(p), tempos: [p.tw, p.tb], corre: p.desde ? p.corre : null,
-    fim: p.estado === 'fim' ? { v: p.vencedor, motivo: p.motivo } : null, empate: p.empate, revanche: p.revanche, proxima: p.proxima, versao: p.versao, ausente: p[o + '_ausente'] };
+    fim: p.estado === 'fim' ? { v: p.vencedor, motivo: p.motivo } : null, empate: p.empate, revanche: p.revanche, proxima: p.proxima, versao: p.versao, ausente: p[o + '_ausente'],
+    vale: p.vale, ratings: p.vale ? { w: p.w_rating, b: p.b_rating } : null, deltas: p.vale && p.estado === 'fim' ? { w: p.w_delta, b: p.b_delta } : null,
+    saidas: p.vale && p.estado === 'fim' ? { w: p.w_saidas, b: p.b_saidas } : null };
 }
 async function busca(sql, id) {
   const [p] = await sql`select *, (extract(epoch from now() - desde) * 1000)::float8 as corre, (extract(epoch from now() - criado) / 3600)::float8 as horas,
@@ -54,6 +61,7 @@ async function busca(sql, id) {
 function venceu(p) {
   if (p.estado === 'espera' && p.horas > 24) return { estado: 'cancelada' };
   if (p.estado !== 'jogo') return null;
+  if (p.vale && lista(p).length < 2 && (p.desde ? p.corre : p.horas * 3600000) > PRAZO) return { estado: 'cancelada', desde: null };
   if (!p.desde) return p.horas > 48 ? { estado: 'cancelada' } : null;
   return p.corre > p['t' + vez(p)] + FOLGA ? { ...acaba(fimPorTempo(tabuleiro(p), vez(p))), ['t' + vez(p)]: 0 } : null;
 }
@@ -64,10 +72,16 @@ async function muda(sql, id, faz) {
     const p = await busca(sql, id), v = venceu(p); let m = v;
     if (v) faz({ ...p }); else m = faz(p); // com o tempo esgotado, só confere a chave: o pedido chegou tarde
     if (!m) return p;
-    const n = { ...p, ...m }, liga = m.desde === 'agora', desde = liga ? null : m.desde === null ? null : p.desde;
-    const [r] = await sql`update partida set estado = ${n.estado}, barra = ${n.barra}, w_chave = ${n.w_chave}, b_chave = ${n.b_chave}, w_nome = ${n.w_nome}, b_nome = ${n.b_nome}, w_usuario = ${n.w_usuario}, b_usuario = ${n.b_usuario},
+    const n = { ...p, ...m }, conta = p.vale && p.estado === 'jogo' && n.estado === 'fim', liga = m.desde === 'agora', desde = liga ? null : m.desde === null ? null : p.desde;
+    if (conta) { const d = pontos({ w: p.w_rating, b: p.b_rating, wJogos: p.w_jogos, bJogos: p.b_jogos, vencedor: n.vencedor }); n.w_delta = d.w; n.b_delta = d.b; }
+    // O resultado e os pontos entram no mesmo comando: ou valem os dois, ou nenhum.
+    const [r] = await sql`with g as (update partida set w_delta = ${n.w_delta}, b_delta = ${n.b_delta}, w_saidas = ${n.w_saidas}, b_saidas = ${n.b_saidas}, estado = ${n.estado}, barra = ${n.barra}, w_chave = ${n.w_chave}, b_chave = ${n.b_chave}, w_nome = ${n.w_nome}, b_nome = ${n.b_nome}, w_usuario = ${n.w_usuario}, b_usuario = ${n.b_usuario},
       w_pediu = ${n.w_pediu}, b_pediu = ${n.b_pediu}, lances = ${n.lances}, tw = ${Math.round(n.tw)}, tb = ${Math.round(n.tb)}, desde = case when ${liga}::boolean then now() when ${desde === null}::boolean then null else desde end,
-      vencedor = ${n.vencedor}, motivo = ${n.motivo}, empate = ${n.empate}, revanche = ${n.revanche}, proxima = ${n.proxima}, versao = versao + 1, atualizado = now() where id = ${id} and versao = ${p.versao} returning versao`;
+      vencedor = ${n.vencedor}, motivo = ${n.motivo}, empate = ${n.empate}, revanche = ${n.revanche}, proxima = ${n.proxima}, versao = versao + 1, atualizado = now() where id = ${id} and versao = ${p.versao} returning *),
+      soma as (update perfil f set jogos = f.jogos + 1, rating = greatest(100, f.rating + case when f.usuario = g.w_usuario then g.w_delta else g.b_delta end),
+        vitorias = f.vitorias + case when (g.vencedor = 'w' and f.usuario = g.w_usuario) or (g.vencedor = 'b' and f.usuario = g.b_usuario) then 1 else 0 end, empates = f.empates + case when g.vencedor is null then 1 else 0 end
+        from g where ${conta}::boolean and f.usuario in (g.w_usuario, g.b_usuario))
+      select versao from g`;
     if (r) return busca(sql, id);
   }
   throw new Falha(409, 'OCUPADO');
@@ -125,15 +139,26 @@ const ACOES = {
     if (p.empate) return acaba({ v: null, motivo: 'acordo' });
     const u = p[cor + '_pediu']; if (u !== null && n - u < 2) throw new Falha(409, 'JA_PROPOS'); return { empate: cor, [cor + '_pediu']: n };
   },
+  /** O jogador saiu da tela durante a partida. */
+  saiu: (p, cor) => (p.vale && p.estado === 'jogo' && lista(p).length > 0 && p[cor + '_saidas'] < 999 ? { [cor + '_saidas']: p[cor + '_saidas'] + 1 } : null),
   recusa: (p, cor) => (p.estado === 'jogo' && p.empate === outra(cor) ? { empate: null } : null),
   revanche(p, cor) {
     if (p.estado !== 'fim' || p.proxima || p.revanche === cor) return null;
     return p.revanche ? { proxima: novoId() } : { revanche: cor };
   },
 };
+/** Com rating, a revanche exige as duas contas livres e respeita o limite diário entre os mesmos jogadores. */
+async function podeRevanche(sql, p) {
+  if (!p.vale || p.estado !== 'fim' || p.proxima) return; const a = p.w_usuario, b = p.b_usuario;
+  if (!a || !b) throw new Falha(409, 'SEM_REVANCHE');
+  if (await entreEles(sql, a, b) >= POR_DIA) throw new Falha(409, 'LIMITE_DUPLA');
+  const [o] = await sql`select 1 from partida where vale and estado = 'jogo' and (w_usuario in (${a}, ${b}) or b_usuario in (${a}, ${b})) limit 1`; if (o) throw new Falha(409, 'JOGANDO');
+}
 /** Mesmos jogadores e chaves, com as cores trocadas. */
 async function criaRevanche(sql, p) {
   const t = p.ritmo.split('+')[0] * 60000;
-  await sql`insert into partida (id, estado, ritmo, barra, w_chave, b_chave, w_nome, b_nome, w_usuario, b_usuario, tw, tb)
-    values (${p.proxima}, 'jogo', ${p.ritmo}, ${p.barra}, ${p.b_chave}, ${p.w_chave}, ${p.b_nome}, ${p.w_nome}, ${p.b_usuario}, ${p.w_usuario}, ${t}, ${t}) on conflict do nothing`;
+  await sql`insert into partida (id, estado, ritmo, barra, vale, w_chave, b_chave, w_nome, b_nome, w_usuario, b_usuario, tw, tb, w_rating, b_rating, w_jogos, b_jogos)
+    select ${p.proxima}, 'jogo', ${p.ritmo}, ${p.barra}, ${p.vale}, ${p.b_chave}, ${p.w_chave}, ${p.b_nome}, ${p.w_nome}, ${p.b_usuario}, ${p.w_usuario}, ${t}, ${t}, w.rating, b.rating, w.jogos, b.jogos
+    from (select 1) z left join perfil w on w.usuario = ${p.b_usuario} left join perfil b on b.usuario = ${p.w_usuario} on conflict do nothing`;
+  if (p.vale) await sql`delete from fila where usuario in (${p.w_usuario}, ${p.b_usuario})`;
 }
