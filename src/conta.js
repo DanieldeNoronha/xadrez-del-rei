@@ -114,5 +114,5 @@ export function criaConta({ dados, pref, mudou }) {
   });
   // Abriu sem internet: quando ela volta, entra na conta e guarda o que foi feito.
   addEventListener('online', async () => { await pronto; if (eu) { if (sujo) envia(); } else if (await carrega()) $('b-conta').hidden = daAbertura.hidden = false; });
-  return { mudei: () => agenda(), pronto, get eu() { return eu; }, get situacao() { return { versao, sujo, naoSalvou }; } };
+  return { mudei: () => agenda(), pronto, get eu() { return eu; }, get existe() { return !$('b-conta').hidden; }, get situacao() { return { versao, sujo, naoSalvou }; } };
 }

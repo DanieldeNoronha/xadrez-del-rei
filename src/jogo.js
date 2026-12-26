@@ -2,7 +2,7 @@
 import { Chess } from 'chess.js';
 import { criaCena, casaPos } from './cena.js';
 import { pensa, dica } from './engine.js';
-import { NIVEIS } from './niveis.js';
+import { NIVEIS, DOS_ANTIGOS } from './niveis.js';
 import * as som from './som.js';
 import { criaConta } from './conta.js';
 import './instala.js';
@@ -10,6 +10,8 @@ import { criaRelogio, mostraTempo } from './relogio.js';
 import { criaVantagem, textoCp } from './vantagem.js';
 import { analisa, criaGrafico } from './analise.js';
 import * as treino from './treino.js';
+import { acompanha, pede } from './online.js';
+import { fimNoTabuleiro, soRei as sobrouRei } from './fim.js';
 
 const $ = (id) => document.getElementById(id);
 const le = (k, p) => { try { return { ...p, ...JSON.parse(localStorage.getItem(k)) }; } catch { return { ...p }; } };
@@ -21,8 +23,9 @@ export const eventos = new EventTarget();
 
 const chess = new Chess();
 // ritmo: 'minutos+segundos por lance' ou ''; caiu: cor que perdeu no tempo; tempos: [brancas, pretas] em ms depois de cada lance
-let jogo = { modo: 'maquina', lado: 'w', nivel: 1, desistiu: null, ritmo: '', caiu: null, tempos: [] };
+let jogo = { modo: 'maquina', lado: 'w', nivel: 3, desistiu: null, ritmo: '', caiu: null, tempos: [] };
 let T = null; // sessão de treino em andamento
+let O = null; // partida online: { id, chave, s: último estado do servidor, fim, liga, rede, aplicando, t0, base, aviso }
 let A = null; // análise em andamento: { lances, vals, falhas, suspeitos, fundo, k, melhor, pronta, erro, corte }
 let mapa = {}, sel = null, ocupado = false, frente = 'w', sugestao = null, corte = null, versao = 0, arr = null, falha = '';
 let vista = 'minha'; // vista em uso: 'minha', 'cima' ou null quando a pessoa mexeu na câmera
@@ -35,28 +38,28 @@ try { c = await criaCena($('cena')); } catch (e) {
 
 const uci = (m) => m.from + m.to + (m.promotion || '');
 const hist = () => chess.history({ verbose: true });
-const acabou = () => chess.isGameOver() || !!jogo.desistiu || !!jogo.caiu;
+const acabou = () => !!O?.fim || chess.isGameOver() || !!jogo.desistiu || !!jogo.caiu;
 const humano = (cor) => jogo.modo === 'dois' || cor === jogo.lado;
-const podeJogar = () => !ocupado && !A && (!T || T.fase === 'joga') && !acabou() && humano(chess.turn());
-const salva = () => { if (!T && !A) grava('xj-partida', { ...jogo, agora: [relogio.resta('w'), relogio.resta('b')], lances: hist().map(uci) }); };
+const podeJogar = () => !(O && O.s?.estado !== 'jogo') && !ocupado && !A && (!T || T.fase === 'joga') && !acabou() && humano(chess.turn());
+const salva = () => { if (!T && !A && !O) grava('xj-partida', { ...jogo, escala: NIVEIS.length, agora: [relogio.resta('w'), relogio.resta('b')], lances: hist().map(uci) }); };
 
 /* ---------- relógio ---------- */
-const relogio = criaRelogio({ muda: telaRelogio, cai: (cor) => (T ? esgotou() : perdeNoTempo(cor)) });
+const relogio = criaRelogio({ muda: telaRelogio, cai: (cor) => (T ? esgotou() : O ? null : perdeNoTempo(cor)) }); // na partida online, quem decide é o servidor
 function telaRelogio() {
   const tem = T ? T.tempo > 0 : !!jogo.ritmo && !A; $('relogios').hidden = !tem; if (!tem) return;
   for (const cor of ['w', 'b']) {
     const e = $('rel-' + cor), r = relogio.resta(cor); e.hidden = !!T && cor !== jogo.lado;
-    e.firstElementChild.textContent = T ? 'Tempo' : cor === 'w' ? 'Brancas' : 'Pretas'; const x = mostraTempo(r); if (e.lastElementChild.textContent !== x) e.lastElementChild.textContent = x;
+    e.firstElementChild.textContent = T ? 'Tempo' : O?.s ? O.s.nomes[cor] || 'Seu amigo' : cor === 'w' ? 'Brancas' : 'Pretas'; const x = mostraTempo(r); if (e.lastElementChild.textContent !== x) e.lastElementChild.textContent = x;
     e.classList.toggle('vez', relogio.ativo === cor); e.classList.toggle('pouco', r < (T ? 10000 : 20000));
   }
   $('relogios').classList.toggle('vira', frente === 'b');
 }
 /** O relógio só corre depois do primeiro lance das brancas e nunca durante o movimento das peças. */
-function ligaRelogio() { if (!T && jogo.ritmo && !acabou() && hist().length) relogio.liga(chess.turn()); }
+function ligaRelogio() { if (O && !O.s?.lances) return; if (O && chess.turn() === jogo.lado) O.t0 ??= performance.now(); if (!T && jogo.ritmo && !acabou() && hist().length) relogio.liga(chess.turn()); }
 function perdeNoTempo(cor) {
   limpa(); jogo.caiu = cor; $('d-promo').close(); sincroniza(); salva(); som.fim(); tela(); mostraFim();
 }
-const soRei = (cor) => chess.board().flat().filter((p) => p?.color === cor).length === 1;
+const soRei = (cor) => sobrouRei(chess, cor);
 
 /* ---------- desenho do estado ---------- */
 function sincroniza() { // ajusta as peças 3D à posição, reaproveitando as que não mudaram
@@ -85,6 +88,7 @@ function marcas() {
 }
 const nomeCor = { w: 'brancas', b: 'pretas' };
 function resultado() {
+  if (O) return resultadoOnline();
   if (jogo.desistiu) return jogo.modo === 'dois'
     ? [`Vitória das ${nomeCor[jogo.desistiu === 'w' ? 'b' : 'w']}`, `As ${nomeCor[jogo.desistiu]} desistiram.`] : ['Você desistiu', 'O computador venceu a partida.'];
   if (jogo.caiu) {
@@ -96,7 +100,7 @@ function resultado() {
   if (chess.isCheckmate()) {
     const v = chess.turn() === 'w' ? 'b' : 'w';
     if (jogo.modo === 'dois') return [`Vitória das ${nomeCor[v]}`, 'Xeque-mate.'];
-    return v === jogo.lado ? ['Você venceu!', `Xeque-mate no nível ${NIVEIS[jogo.nivel].nome}.`] : ['Xeque-mate', 'O computador venceu a partida.'];
+    return v === jogo.lado ? ['Você venceu!', `Xeque-mate no nível ${jogo.nivel + 1}, ${NIVEIS[jogo.nivel].nome}.`] : ['Xeque-mate', 'O computador venceu a partida.'];
   }
   return ['Empate', chess.isStalemate() ? 'Rei afogado: não há lances possíveis.' : chess.isInsufficientMaterial() ? 'Não há peças suficientes para dar mate.'
     : chess.isThreefoldRepetition() ? 'A mesma posição se repetiu três vezes.' : 'Cinquenta lances sem captura nem avanço de peão.'];
@@ -106,9 +110,10 @@ const sanPt = (s) => s.replace(/[KQRBN]/g, (x) => letra[x.toLowerCase()]);
 function tela() {
   if (A) return telaAnalise();
   const h = hist(), t = chess.turn(), xq = chess.inCheck() ? ' Xeque!' : '';
+  if (O) telaOnline(); else {
   $('modo').textContent = jogo.modo === 'dois' ? 'Duas pessoas, neste aparelho' : `Nível ${jogo.nivel + 1}, ${NIVEIS[jogo.nivel].nome}`;
   $('estado').textContent = falha || (acabou() ? resultado().join('. ').replace('!.', '!')
-    : jogo.modo === 'dois' ? `Vez das ${nomeCor[t]}.${xq}` : humano(t) ? `Sua vez, com as ${nomeCor[t]}.${xq}` : `O computador está pensando…${xq}`);
+    : jogo.modo === 'dois' ? `Vez das ${nomeCor[t]}.${xq}` : humano(t) ? `Sua vez, com as ${nomeCor[t]}.${xq}` : `O computador está pensando…${xq}`); }
   if (T) telaTreino();
   const ol = $('lances'); ol.textContent = '';
   if (h[0]?.color === 'b') h.unshift({ san: '…' });
@@ -130,19 +135,19 @@ function tela() {
   }
   telaRelogio(); telaVantagem();
   $('b-desfaz').disabled = !h.length || (jogo.modo === 'maquina' && jogo.lado === 'b' && h.length < 2);
-  $('b-dica').disabled = !podeJogar(); $('b-desiste').disabled = !h.length;
+  $('b-dica').disabled = !podeJogar(); $('b-desiste').disabled = !O && !h.length;
   const fim = !T && acabou(); $('b-dica').hidden = $('b-desiste').hidden = fim; $('b-analisa').hidden = !fim || h.length < 2;
   marcas();
 }
 const vantagem = criaVantagem($('vantagem'));
-function telaVantagem() { // no jogo online, só poderá ligar se os dois jogadores concordarem
-  const b = document.body.classList, liga = !!pref.barra && !T, mudou = b.contains('barra') !== liga || b.contains('numero') !== !!pref.numero;
+function telaVantagem() { // na partida online, só liga se os dois jogadores concordaram
+  const b = document.body.classList, liga = !!pref.barra && !T && (!O || O.s?.barra || !!O.fim), mudou = b.contains('barra') !== liga || b.contains('numero') !== !!pref.numero;
   b.toggle('barra', liga); b.toggle('numero', !!pref.numero); $('l-numero').hidden = !pref.barra; $('vantagem').classList.toggle('vira', frente === 'b');
   if (mudou) reenquadra();
   if (A) { if (liga) vantagem.valor(A.vals[posicao()]); else vantagem.para(); } else if (liga) vantagem.mostra(chess, hist().map(uci)); else vantagem.para();
 }
 const reenquadra = () => { c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista) minhaVisao(false); };
-function mostraFim() { $('fim-analisa').hidden = hist().length < 2; const [a, b] = resultado(); $('fim-titulo').textContent = a; $('fim-texto').textContent = b; abre($('d-fim')); }
+function mostraFim() { telaRevanche(); $('fim-analisa').hidden = hist().length < 2; const [a, b] = resultado(); $('fim-titulo').textContent = a; $('fim-texto').textContent = b; abre($('d-fim')); }
 function abre(d) { if (!d.open) d.showModal(); }
 
 /* ---------- lances ---------- */
@@ -182,7 +187,7 @@ async function joga(lance) {
   return true;
 }
 async function vezDaMaquina() {
-  if (acabou() || humano(chess.turn())) return;
+  if (O || acabou() || humano(chess.turn())) return;
   const v = versao, a = (corte = new AbortController()), t0 = performance.now();
   const r = jogo.ritmo && hist().length ? relogio.resta(chess.turn()) : 0, teto = r && r / 30 + +jogo.ritmo.split('+')[1] * 600;
   try {
@@ -198,6 +203,7 @@ async function tenta(de, para) {
   let promotion;
   if (ms[0].promotion) { promotion = await escolhePromo(); if (!promotion) { sel = null; volta(mapa[de], de); tela(); return true; } }
   if (T) { respondeTreino(de, para, promotion); return true; }
+  if (O) mandaLance(de + para + (promotion || ''));
   joga({ from: de, to: para, promotion }); return true;
 }
 function escolhePromo() {
@@ -267,7 +273,7 @@ const vistaDeCima = (anima = true) => {
 };
 function limpa() { versao++; relogio.para(); corte?.abort(); c.apressa(); ocupado = false; sel = sugestao = arr = ini = null; falha = ''; }
 function nova(o) {
-  fechaTreino(); limpa(); jogo = { ...o, desistiu: null, caiu: null, tempos: [] }; chess.reset();
+  fechaOnline(); fechaTreino(); limpa(); jogo = { ...o, desistiu: null, caiu: null, tempos: [] }; chess.reset();
   const ini = jogo.ritmo ? jogo.ritmo.split('+')[0] * 60000 : 0; relogio.poe(ini, ini); sincroniza(); frente = jogo.modo === 'dois' ? 'w' : jogo.lado;
   minhaVisao(); salva(); tela(); vezDaMaquina();
 }
@@ -289,21 +295,25 @@ $('b-dica').onclick = async () => {
   if (v === versao) tela();
 };
 $('b-desiste').onclick = () => {
+  if (O) return desisteOnline();
   if (!confirm('Desistir desta partida?') || acabou()) return;
   limpa(); jogo.desistiu = jogo.modo === 'dois' ? chess.turn() : jogo.lado; sincroniza(); salva(); som.fim(); tela(); mostraFim();
 };
 const radio = (n, v) => { const q = document.querySelector(`input[name=${n}]${v ? `[value=${v}]` : ':checked'}`); if (v) q.checked = true; return q.value; };
-const nomeNivel = () => { $('nivel-nome').textContent = `${+$('nivel').value + 1}, ${NIVEIS[$('nivel').value].nome}`; $('so-maquina').hidden = radio('modo') === 'dois'; };
+const nomeNivel = () => { $('nivel-nome').textContent = `${+$('nivel').value + 1}, ${NIVEIS[$('nivel').value].nome}`; const m = radio('modo'), on = m === 'online', dono = conta?.eu?.apelido;
+  $('so-maquina').hidden = m !== 'maquina'; $('n-lado').hidden = m === 'dois'; $('so-online').hidden = !on; $('n-apelido-campo').hidden = !!dono; $('n-apelido').disabled = !on || !!dono; $('nova-ok').textContent = on ? 'Criar convite' : 'Começar';
+  $('ritmo').lastElementChild.disabled = on; if (on && !$('ritmo').value) $('ritmo').value = '10+0'; };
 $('d-nova').oninput = nomeNivel;
-function dialogoNova() { $('nivel').value = jogo.nivel; radio('modo', jogo.modo); radio('lado', jogo.lado); $('ritmo').value = pref.ritmo; nomeNivel(); $('d-nova').returnValue = ''; abre($('d-nova')); }
+function dialogoNova() { const on = !!conta?.existe; $('l-online').hidden = !on; $('n-apelido').value = le('xj-apelido', {}).a || ''; $('nivel').value = jogo.nivel; radio('modo', jogo.modo === 'online' && !on ? 'maquina' : jogo.modo); radio('lado', jogo.lado); $('ritmo').value = pref.ritmo; nomeNivel(); $('d-nova').returnValue = ''; abre($('d-nova')); }
 $('b-nova').onclick = dialogoNova;
 $('d-nova').onclose = () => {
   if ($('d-nova').returnValue === 'treino') return dialogoTreino();
   if ($('d-nova').returnValue !== 'ok') return;
-  som.prepara(); pref.ritmo = $('ritmo').value; guarda(); const l = radio('lado'); nova({ ritmo: pref.ritmo, modo: radio('modo'), nivel: +$('nivel').value, lado: l === 's' ? (Math.random() < 0.5 ? 'w' : 'b') : l });
+  som.prepara(); pref.ritmo = $('ritmo').value; guarda(); const l = radio('lado'); if (radio('modo') === 'online') return criaConvite(l); nova({ ritmo: pref.ritmo, modo: radio('modo'), nivel: +$('nivel').value, lado: l === 's' ? (Math.random() < 0.5 ? 'w' : 'b') : l });
 };
 $('fim-ver').onclick = () => $('d-fim').close();
 $('fim-nova').onclick = () => { $('d-fim').close(); dialogoNova(); };
+$('fim-revanche').onclick = $('b-revanche').onclick = () => O?.liga.envia('revanche');
 $('visoes').onclick = (e) => {
   const q = e.target.dataset.v; if (!q) return;
   if (q === 'plano') { pref.plano = !pref.plano; $('o-plano').checked = pref.plano; mudaPlano(); guarda(); }
@@ -403,7 +413,7 @@ function telaAnalise() {
   sugestao = A.melhor ? vals[k - 1].lance : null; telaRelogio(); telaVantagem(); marcas();
 }
 function saiDaAnalise() {
-  A.corte.abort(); vai(A.lances.length); c.apressa(); A = null; sugestao = null; document.body.classList.remove('analise'); sincroniza(); reenquadra(); tela();
+  A.corte.abort(); vai(A.lances.length); c.apressa(); A = null; sugestao = null; document.body.classList.remove('analise'); sincroniza(); reenquadra(); tela(); if (O) aplicaOnline();
 }
 $('fim-analisa').onclick = $('b-analisa').onclick = () => { som.prepara(); comecaAnalise(); };
 $('a-sair').onclick = saiDaAnalise; $('a-volta').onclick = () => vai(A.k - 1); $('a-avanca').onclick = () => vai(A.k + 1);
@@ -442,7 +452,7 @@ $('d-treino').onclose = () => {
 };
 function comecaTreino(tipo, nivel) {
   const fila = treino.monta(banco, dados, tipo, nivel); if (!fila.length) return dialogoTreino();
-  salva(); limpa(); // guarda a partida, com o relógio parado
+  salva(); limpa(); fechaOnline(); // guarda a partida, com o relógio parado
   jogo = { modo: 'treino', lado: 'w', nivel: jogo.nivel, desistiu: null, ritmo: '', caiu: null, tempos: [] };
   T = { tipo, nivel, fila, total: fila.length, i: -1, certos: 0, r0: dados.rating, tempo: pref.tempoTreino * 1000, fase: 'espera', texto: '' };
   document.body.classList.add('treino'); proximo();
@@ -507,13 +517,137 @@ $('t-sair').onclick = () => saiDoTreino(); $('b-treino').onclick = () => dialogo
 function fechaTreino() { T = null; document.body.classList.remove('treino'); }
 function saiDoTreino() { limpa(); fechaTreino(); const r = carrega(); minhaVisao(); tela(); if (r) { ligaRelogio(); vezDaMaquina(); } else dialogoNova(); }
 
+/* ---------- partida online, por convite ---------- */
+const guardada = () => { const g = le('xj-online', {}); return g.id && g.chave ? g : null; };
+const esquece = () => { try { localStorage.removeItem('xj-online'); } catch { /* modo privado */ } };
+const linkDe = (id) => `${location.origin}/#partida=${id}`;
+const nomeRitmo = (r) => [...$('ritmo').options].find((o) => o.value === r)?.textContent || r;
+const doOutro = () => O.s.nomes[jogo.lado === 'w' ? 'b' : 'w'] || 'Seu amigo';
+function comecaOnline({ id, chave }, s) {
+  salva(); fechaTreino(); O?.liga.para(); limpa(); const o = (O = { id, chave, s: null, fim: null, rede: true, aplicando: false, t0: null, base: 0, aviso: '' });
+  jogo = { modo: 'online', lado: s?.eu || 'w', nivel: jogo.nivel, desistiu: null, ritmo: s?.ritmo || '10+0', caiu: null, tempos: [] }; chess.reset(); frente = jogo.lado;
+  grava('xj-online', { id, chave }); document.body.classList.add('online'); sincroniza(); minhaVisao();
+  o.liga = acompanha({ id, chave, recebe: (x) => { if (O === o) { o.novo = x; aplicaOnline(); } }, rede: (b) => { if (O === o) { o.rede = b; tela(); } },
+    sumiu: () => { if (O === o) { esquece(); fechaOnline(); voltaLocal(); avisa('Esta partida não existe mais.'); } } });
+  if (s) { o.novo = s; aplicaOnline(); } else tela();
+}
+function fechaOnline() { if (!O) return; O.liga.para(); O = null; document.body.classList.remove('online', 'online-viva'); if ($('d-convite').open) $('d-convite').close(); }
+function voltaLocal() { limpa(); fechaOnline(); const r = carrega(); minhaVisao(); tela(); if (r) { ligaRelogio(); vezDaMaquina(); } }
+/** Leva o tabuleiro ao último estado recebido, um de cada vez e sem atropelar o movimento das peças. */
+async function aplicaOnline() {
+  const o = O; if (!o || o.aplicando || A) return; o.aplicando = true;
+  try {
+    while (O === o && o.novo && !A) {
+      while (ocupado) { await espera(40); if (O !== o || A) return; }
+      const s = o.novo; o.novo = null; const antes = o.s; o.s = s;
+      if (s.estado === 'cancelada') { const minha = o.saindo; esquece(); fechaOnline(); voltaLocal(); if (!minha) avisa(antes?.estado === 'jogo' ? 'O seu amigo saiu antes de a partida começar.' : 'O convite foi cancelado ou venceu.'); return; }
+      if (s.proxima) { if ($('d-fim').open) $('d-fim').close(); comecaOnline({ id: s.proxima, chave: o.chave }); return; }
+      jogo.lado = s.eu; jogo.ritmo = s.ritmo;
+      if (antes?.estado === 'espera' && s.estado === 'jogo') { if ($('d-convite').open) $('d-convite').close(); som.acerta(); }
+      if (s.empate && s.empate !== s.eu && antes?.empate !== s.empate) som.acerta();
+      const meus = hist().map(uci), n = s.lances.length, igual = meus.every((l, i) => l === s.lances[i]), novos = n - meus.length, chegou = !antes || novos !== 0;
+      if (s.fim) { o.fim = s.fim; esquece(); }
+      const jaAcabou = o.mostrou; if (o.fim) o.mostrou = true;
+      if (igual && novos === 1 && antes) { o.t0 = null; o.base = 0; await joga(lanceUci(s.lances[n - 1])); if (O !== o) return; acertaRelogio(true); }
+      else if (!igual || novos > 0 || (novos < 0 && !o.enviando)) {
+        limpa(); chess.reset(); for (const l of s.lances) chess.move(lanceUci(l)); frente = antes ? frente : jogo.lado; o.t0 = null; o.base = null; sincroniza(); acertaRelogio(true);
+        if (o.fim && !jaAcabou) { som.fim(); setTimeout(() => O === o && !A && mostraFim(), 300); }
+      } else {
+        if (!novos) acertaRelogio(chegou);
+        if (o.fim && !jaAcabou && !chess.isGameOver()) { limpa(); if ($('d-promo').open) $('d-promo').close(); sincroniza(); som.fim(); mostraFim(); }
+      }
+      if (o.fim) relogio.para(); tela(); telaRevanche();
+    }
+  } finally { o.aplicando = false; }
+}
+/** Acerta o relógio pelo servidor. O meu só é mexido quando a vez acabou de mudar; o do adversário, sempre. */
+function acertaRelogio(novo) {
+  const { s } = O, minha = chess.turn() === jogo.lado, t = [...s.tempos], k = chess.turn() === 'w' ? 0 : 1; if (minha && !novo && relogio.ativo) return;
+  if (s.corre !== null && !O.fim) { const gasto = minha ? Math.max(0, s.corre - 1500) : s.corre; if (minha) { O.base = gasto; O.t0 = performance.now(); } t[k] = Math.max(0, t[k] - gasto); }
+  relogio.poe(...t); if (s.corre !== null && !acabou()) relogio.liga(chess.turn());
+}
+async function mandaLance(lance) {
+  const o = O, n = hist().length, ms = o.t0 === null ? 0 : (o.base || 0) + performance.now() - o.t0; o.enviando = true; o.aviso = ''; o.t0 = null;
+  const r = await o.liga.envia('lance', { n, lance, ms: Math.round(ms) }); o.enviando = false; if (O !== o) return;
+  if (!r.ok) { o.liga.relê(); const q = await pede('/' + o.id, { chave: o.chave }); if (O === o && q.ok) { o.novo = q.d; aplicaOnline(); } } // o servidor recusou: volta ao que ele tem
+}
+function resultadoOnline() {
+  const f = O.fim || fimNoTabuleiro(chess), eu = f.v === jogo.lado, ele = doOutro();
+  if (f.v) return [eu ? 'Você venceu!' : `${ele} venceu`, f.motivo === 'mate' ? 'Xeque-mate.' : f.motivo === 'tempo' ? (eu ? `O tempo de ${ele} acabou.` : 'O seu tempo acabou.') : eu ? `${ele} desistiu.` : 'Você desistiu.'];
+  return ['Empate', { acordo: 'Os dois concordaram com o empate.', afogado: 'Rei afogado: não há lances possíveis.', material: 'Não há peças suficientes para dar mate.', repeticao: 'A mesma posição se repetiu três vezes.', cinquenta: 'Cinquenta lances sem captura nem avanço de peão.', 'tempo-rei': 'O tempo de um jogador acabou, mas o outro só tem o rei e não pode dar mate.' }[f.motivo]];
+}
+function telaOnline() {
+  const { s } = O, viva = !!s && !acabou(), jogando = viva && s.estado === 'jogo', xq = chess.inCheck() ? ' Xeque!' : '', minha = chess.turn() === jogo.lado, n = hist().length;
+  document.body.classList.toggle('online-viva', !O.fim); $('modo').textContent = s?.nomes && s.estado !== 'espera' ? `Contra ${doOutro()}` : 'Partida pela internet';
+  $('estado').textContent = !O.rede ? 'Sem conexão. Tentando voltar à partida…' : !s ? 'Abrindo a partida…' : acabou() ? resultado().join('. ').replace('!.', '!') : s.estado === 'espera' ? 'Esperando o seu amigo abrir o link.'
+    : O.aviso || (s.empate === jogo.lado ? `Você propôs empate. ${minha ? 'Sua vez.' : `Esperando ${doOutro()}.`}` : s.ausente > 30000 && !minha ? `${doOutro()} está sem conexão. O relógio continua.` : minha ? `Sua vez, com as ${nomeCor[jogo.lado]}.${xq}` : `Vez de ${doOutro()}.${xq}`);
+  $('b-convite').hidden = !(viva && s.estado === 'espera'); $('b-empate').hidden = !jogando; $('b-empate').disabled = n < 2 || s?.empate === jogo.lado;
+  $('b-desiste').textContent = s?.estado === 'espera' ? 'Cancelar convite' : n < 2 ? 'Sair' : 'Desistir'; $('proposta').hidden = !(jogando && s.empate && s.empate !== jogo.lado); $('proposta').firstElementChild.textContent = `${doOutroOu()} propõe empate.`;
+  telaRevanche();
+}
+const doOutroOu = () => (O.s ? doOutro() : '');
+function telaRevanche() {
+  const pode = !!O?.fim, eu = O?.s?.revanche === jogo.lado, ele = !!O?.s?.revanche && !eu;
+  for (const b of [$('fim-revanche'), $('b-revanche')]) { b.hidden = !pode; b.disabled = eu; b.textContent = eu ? 'Revanche pedida' : ele ? 'Aceitar revanche' : 'Revanche'; }
+  $('fim-pedido').hidden = !(pode && O.s.revanche); if (pode && O.s.revanche) $('fim-pedido').textContent = eu ? `Esperando ${doOutro()} aceitar a revanche.` : `${doOutro()} quer revanche, com as cores trocadas.`;
+}
+async function desisteOnline() {
+  const o = O, cedo = o.s?.estado === 'espera' || hist().length < 2; if (!confirm(o.s?.estado === 'espera' ? 'Cancelar este convite?' : cedo ? 'Sair desta partida?' : 'Desistir desta partida?') || O !== o || o.fim) return;
+  o.saindo = true; const r = await o.liga.envia('desiste'); if (O === o && !r.ok) { o.saindo = false; o.aviso = r.frase; tela(); }
+}
+async function pedeEmpate(acao) { const o = O, r = await o.liga.envia(acao); if (O === o && !r.ok) { o.aviso = r.frase; tela(); } }
+$('b-empate').onclick = () => { if (confirm('Propor empate?') && O) pedeEmpate('empate'); };
+$('p-aceita').onclick = () => pedeEmpate('empate'); $('p-recusa').onclick = () => pedeEmpate('recusa');
+function avisa(t) { $('aviso-texto').textContent = t; abre($('d-aviso')); }
+$('aviso-fecha').onclick = () => $('d-aviso').close();
+/** Só uma partida online por vez neste aparelho. Devolve true se a anterior ainda vale e foi reaberta. */
+async function jaTem() {
+  const g = guardada(); if (!g) return false; const r = await pede('/' + g.id, { chave: g.chave });
+  if (r.ok && ['espera', 'jogo'].includes(r.d.estado)) { comecaOnline(g, r.d); avisa('Você já tem uma partida pela internet em aberto. Termine ou cancele esta antes de começar outra.'); return true; }
+  if (!r.rede) esquece(); return false;
+}
+const apelidoDe = (campo) => { const a = campo.value.trim(); if (a) grava('xj-apelido', { a }); return a; };
+async function criaConvite(lado) {
+  const apelido = apelidoDe($('n-apelido')), barra = $('n-barra').checked; $('v-texto').textContent = 'Criando o convite…'; $('v-pronto').hidden = true; abre($('d-convite'));
+  if (await jaTem()) { $('d-convite').close(); return; }
+  const r = await pede('', { metodo: 'POST', dados: { ritmo: pref.ritmo, lado, barra, apelido } });
+  if (!r.ok) { $('d-convite').close(); return avisa(r.frase); }
+  comecaOnline({ id: r.d.partida.id, chave: r.d.chave }, r.d.partida); mostraConvite();
+}
+function mostraConvite() {
+  const link = linkDe(O.id), texto = `Vamos jogar xadrez? ${link}`; $('v-texto').textContent = 'Mande este link ao seu amigo. A partida começa quando ele abrir e entrar. O convite vale por 24 horas.';
+  $('v-link').value = link; $('v-zap').href = 'https://wa.me/?text=' + encodeURIComponent(texto); $('v-manda').hidden = !navigator.share; $('v-copia').textContent = 'Copiar o link'; $('v-pronto').hidden = false; abre($('d-convite'));
+}
+$('b-convite').onclick = mostraConvite; $('v-fecha').onclick = () => $('d-convite').close();
+$('v-copia').onclick = async () => { const i = $('v-link'); try { await navigator.clipboard.writeText(i.value); } catch { i.select(); document.execCommand('copy'); } $('v-copia').textContent = 'Link copiado'; };
+$('v-manda').onclick = () => navigator.share({ title: 'Xadrez del-Rei', text: 'Vamos jogar xadrez?', url: $('v-link').value }).catch(() => {});
+$('v-link').onfocus = (e) => e.target.select();
+let convite = null; // convite aberto por link: { id }
+async function abreConvite(id) {
+  history.replaceState(null, '', location.pathname); if (O?.id === id) return; const g = guardada(); if (g?.id === id) return comecaOnline(g);
+  await conta.pronto; const r = await pede('/' + id); if (!r.ok) return avisa(r.status === 503 ? 'As partidas pela internet só funcionam no site.' : r.frase);
+  if (await jaTem()) return; const { nome, cor, ritmo, barra } = r.d.convite, dono = conta.eu?.apelido; convite = { id };
+  $('e-titulo').textContent = `${nome} convidou você`; $('e-texto').textContent = `Você joga com as ${nomeCor[cor]}. Tempo para cada jogador: ${nomeRitmo(ritmo)}.`;
+  $('e-apelido-campo').hidden = !!dono; $('e-apelido').disabled = !!dono; $('e-apelido').value = le('xj-apelido', {}).a || ''; $('e-dono').hidden = !dono; $('e-dono').textContent = `Você entra como ${dono}.`;
+  $('e-barra-campo').hidden = !barra; $('e-barra').checked = false; $('e-erro').textContent = ''; abre($('d-entra'));
+}
+$('e-form').onsubmit = async (e) => {
+  e.preventDefault(); const b = $('e-ok'); if (b.disabled) return; b.disabled = true; $('e-erro').textContent = ''; som.prepara();
+  const r = await pede(`/${convite.id}/entra`, { metodo: 'POST', dados: { apelido: apelidoDe($('e-apelido')), barra: $('e-barra').checked } }); b.disabled = false;
+  if (!r.ok) { $('e-erro').textContent = r.frase; return; } $('d-entra').close(); comecaOnline({ id: convite.id, chave: r.d.chave }, r.d.partida);
+};
+$('e-nao').onclick = () => $('d-entra').close();
+const linkAberto = () => location.hash.match(/^#partida=([\w-]{12})$/)?.[1];
+addEventListener('hashchange', () => { const id = linkAberto(); if (id) { if (abertura.isConnected && !abertura.classList.contains('sai')) entra(() => abreConvite(id), false); else if (O && !O.fim) { history.replaceState(null, '', location.pathname); avisa('Termine esta partida antes de abrir outro convite.'); } else abreConvite(id); } });
+
 /* ---------- início: retoma a partida salva ---------- */
 aplica(); ligaPlano(); if (pref.leve) c.defineQualidade('leve');
 /** Lê a partida guardada. Devolve se há uma em andamento. */
 function carrega() {
-const s = le('xj-partida', {}); let retomou = false; chess.reset(); jogo = { modo: 'maquina', lado: 'w', nivel: 1, desistiu: null, ritmo: '', caiu: null, tempos: [] };
-if (Array.isArray(s.lances) && NIVEIS[s.nivel]) {
-  jogo = { modo: s.modo === 'dois' ? 'dois' : 'maquina', lado: s.lado === 'b' ? 'b' : 'w', nivel: s.nivel, desistiu: s.desistiu || null,
+const s = le('xj-partida', {}); let retomou = false; chess.reset(); jogo = { modo: 'maquina', lado: 'w', nivel: 3, desistiu: null, ritmo: '', caiu: null, tempos: [] };
+const nivel = s.escala === NIVEIS.length ? s.nivel : DOS_ANTIGOS[s.nivel]; // partidas de quando havia 8 níveis
+if (Array.isArray(s.lances) && NIVEIS[nivel]) {
+  jogo = { modo: s.modo === 'dois' ? 'dois' : 'maquina', lado: s.lado === 'b' ? 'b' : 'w', nivel, desistiu: s.desistiu || null,
     ritmo: /^\d+\+\d+$/.test(s.ritmo) ? s.ritmo : '', caiu: s.caiu || null, tempos: Array.isArray(s.tempos) ? s.tempos : [] };
   try { for (const l of s.lances) chess.move({ from: l.slice(0, 2), to: l.slice(2, 4), promotion: l[4] }); } catch { /* fica até onde leu */ }
   retomou = s.lances.length > 0 && !acabou();
@@ -527,16 +661,18 @@ const retomou = carrega(); minhaVisao(false); tela();
 addEventListener('pagehide', salva);
 /* ---------- abertura: o relógio só anda depois que a pessoa sai dela. O endereço com #jogar vai direto ao tabuleiro ---------- */
 const abertura = $('abertura'), atras = [$('cena'), $('painel'), $('visoes')];
-function entra(depois) {
+function entra(depois, volta = true) {
   abertura.classList.add('sai'); atras.forEach((e) => { e.inert = false; }); setTimeout(() => abertura.remove(), 600);
-  if (retomou) { ligaRelogio(); vezDaMaquina(); } depois?.();
+  if (retomou && volta) { ligaRelogio(); vezDaMaquina(); } depois?.();
 }
-$('ab-continua').onclick = () => entra(); $('ab-jogar').onclick = () => entra(dialogoNova); $('ab-treino').onclick = () => entra(dialogoTreino);
+const retomaOnline = () => comecaOnline(guardada());
+$('ab-continua').onclick = () => (guardada() ? entra(retomaOnline, false) : entra()); $('ab-jogar').onclick = () => entra(dialogoNova); $('ab-treino').onclick = () => entra(dialogoTreino);
 abertura.onpointermove = (e) => { if (e.pointerType === 'mouse' && !matchMedia('(prefers-reduced-motion:reduce)').matches) abertura.style.setProperty('--x', (1 - 2 * e.clientX / innerWidth).toFixed(3)); };
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  $('carregando').remove(); if (location.hash === '#jogar') return entra(retomou ? null : dialogoNova);
-  atras.forEach((e) => { e.inert = true; }); $('ab-continua').hidden = !retomou; $('ab-botoes').classList.toggle('tem', retomou); $('ab-botoes').hidden = false;
+  $('carregando').remove(); const link = linkAberto(); if (link) return entra(() => abreConvite(link), false);
+  if (location.hash === '#jogar') return guardada() ? entra(retomaOnline, false) : entra(retomou ? null : dialogoNova);
+  atras.forEach((e) => { e.inert = true; }); const tem = retomou || !!guardada(); $('ab-continua').hidden = !tem; $('ab-botoes').classList.toggle('tem', tem); $('ab-botoes').hidden = false;
 }));
 let larg = innerWidth > innerHeight; addEventListener('resize', () => { const l = innerWidth > innerHeight; c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista || l !== larg) minhaVisao(false); larg = l; });
 conta = criaConta({ dados, pref, mudou() { grava('xj-treino', dados); grava('xj-pref', pref); mostraPref(); aplica(); mudaPlano(); telaVantagem(); marcas(); } });
-if (import.meta.env.DEV) window.xj = { conta, pref, c, chess, get jogo() { return jogo; }, get ocupado() { return ocupado; }, get mapa() { return mapa; }, get T() { return T; }, get A() { return A; }, relogio, dados, comecaTreino, joga, eventos };
+if (import.meta.env.DEV) window.xj = { conta, pref, c, chess, get jogo() { return jogo; }, get ocupado() { return ocupado; }, get mapa() { return mapa; }, get T() { return T; }, get O() { return O; }, get A() { return A; }, relogio, dados, comecaTreino, joga, eventos };

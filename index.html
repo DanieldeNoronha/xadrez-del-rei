@@ -32,12 +32,13 @@
   <p id="estado" role="status" aria-live="polite"></p>
   <div id="relogios" hidden>
     <div id="rel-b" class="rel"><span>Pretas</span><b role="timer"></b></div><div id="rel-w" class="rel"><span>Brancas</span><b role="timer"></b></div></div>
+  <div id="proposta" class="so-online" hidden><p></p><div class="linha"><button id="p-aceita" class="forte">Aceitar</button><button id="p-recusa">Recusar</button></div></div>
   <div id="capturas"><p id="cap-b" aria-label="Peças capturadas pelas brancas"></p><p id="cap-w" aria-label="Peças capturadas pelas pretas"></p></div>
   <div id="a-graf" class="so-analise" role="slider" tabindex="0" aria-label="Gráfico da vantagem. A parte clara é a chance das brancas" aria-valuemin="0"></div>
   <p id="a-nota" class="so-analise">A parte clara é a chance das brancas. Os pontos são os erros. Clique para ir ao lance.</p>
   <ol id="lances" aria-label="Lances da partida" tabindex="0"></ol>
   <div class="linha so-partida">
-    <button id="b-desfaz">Desfazer</button><button id="b-dica">Dica</button><button id="b-desiste">Desistir</button><button id="b-analisa" hidden>Analisar partida</button>
+    <button id="b-desfaz">Desfazer</button><button id="b-dica">Dica</button><button id="b-convite" class="so-online" hidden>Ver o convite</button><button id="b-empate" class="so-online" hidden>Propor empate</button><button id="b-desiste">Desistir</button><button id="b-revanche" class="so-online" hidden>Revanche</button><button id="b-analisa" hidden>Analisar partida</button>
   </div>
   <div class="linha so-analise" id="a-passos">
     <button id="a-erro-ant">Erro anterior</button><button id="a-volta" aria-label="Lance anterior" title="Lance anterior">‹</button><button id="a-avanca" aria-label="Próximo lance" title="Próximo lance">›</button><button id="a-erro-prox">Próximo erro</button></div>
@@ -54,25 +55,43 @@
   <h2>Nova partida</h2>
   <fieldset><legend>Adversário</legend><div class="escolha">
     <label><input type="radio" name="modo" value="maquina" checked><span>Computador</span></label>
-    <label><input type="radio" name="modo" value="dois"><span>Duas pessoas, neste aparelho</span></label></div></fieldset>
+    <label><input type="radio" name="modo" value="dois"><span>Duas pessoas, neste aparelho</span></label>
+    <label id="l-online" hidden><input type="radio" name="modo" value="online"><span>Um amigo, pela internet</span></label></div></fieldset>
   <div id="so-maquina">
     <label class="campo" for="nivel">Nível <output id="nivel-nome"></output></label>
-    <input id="nivel" type="range" min="0" max="7" value="1">
-    <fieldset><legend>Você joga com</legend><div class="escolha">
+    <input id="nivel" type="range" min="0" max="19" value="3">
+  </div>
+    <fieldset id="n-lado"><legend>Você joga com</legend><div class="escolha">
       <label><input type="radio" name="lado" value="w" checked><span>Brancas</span></label>
       <label><input type="radio" name="lado" value="b"><span>Pretas</span></label>
       <label><input type="radio" name="lado" value="s"><span>Sorteio</span></label></div></fieldset>
-  </div>
   <div><label class="campo" for="ritmo">Tempo para cada jogador</label>
     <select id="ritmo"><option value="1+0">1 minuto</option><option value="3+2">3 minutos, mais 2 segundos por lance</option><option value="5+0">5 minutos</option><option value="10+0">10 minutos</option><option value="15+10">15 minutos, mais 10 segundos por lance</option><option value="30+0">30 minutos</option><option value="60+0">1 hora</option><option value="">Sem relógio</option></select></div>
-  <div class="linha"><button value="cancela" id="nova-cancela" formnovalidate>Cancelar</button><button value="treino" formnovalidate>Ir para o Treino</button><button value="ok" class="forte" autofocus>Começar</button></div>
+  <div id="so-online" hidden>
+    <label class="campo" id="n-apelido-campo">Seu apelido, que o seu amigo verá<input id="n-apelido" class="texto" autocomplete="nickname" required minlength="3" maxlength="20" pattern="[\p{L}\p{N}_.\-]{3,20}" title="De 3 a 20 letras ou números, sem espaços" disabled></label>
+    <label class="marca"><input type="checkbox" id="n-barra"> Permitir a barra de vantagem, se o seu amigo também aceitar</label>
+    <p class="nota">Seu amigo recebe um link e joga do aparelho dele, sem precisar de cadastro.</p></div>
+  <div class="linha"><button value="cancela" id="nova-cancela" formnovalidate>Cancelar</button><button value="treino" formnovalidate>Ir para o Treino</button><button value="ok" id="nova-ok" class="forte" autofocus>Começar</button></div>
 </form></dialog>
 
 <dialog id="d-promo"><h2>Promover o peão a</h2><div class="linha" id="promo">
   <button data-p="q">Dama</button><button data-p="r">Torre</button><button data-p="b">Bispo</button><button data-p="n">Cavalo</button></div></dialog>
 
-<dialog id="d-fim"><h2 id="fim-titulo"></h2><p id="fim-texto"></p>
-  <div class="linha"><button id="fim-ver">Ver o tabuleiro</button><button id="fim-analisa">Analisar partida</button><button id="fim-nova" class="forte">Nova partida</button></div></dialog>
+<dialog id="d-fim"><h2 id="fim-titulo"></h2><p id="fim-texto"></p><p id="fim-pedido" role="status" hidden></p>
+  <div class="linha"><button id="fim-ver">Ver o tabuleiro</button><button id="fim-analisa">Analisar partida</button><button id="fim-revanche" hidden>Revanche</button><button id="fim-nova" class="forte">Nova partida</button></div></dialog>
+
+<dialog id="d-convite"><h2>Convide um amigo</h2><p id="v-texto" role="status"></p>
+  <div id="v-pronto" hidden><input id="v-link" class="texto" readonly aria-label="Link do convite">
+    <div class="linha"><button id="v-copia" class="forte">Copiar o link</button><button id="v-manda" hidden>Enviar…</button><a id="v-zap" class="botao" target="_blank" rel="noopener">WhatsApp</a></div></div>
+  <div class="linha"><button id="v-fecha">Fechar</button></div></dialog>
+
+<dialog id="d-entra"><form id="e-form"><h2 id="e-titulo"></h2><p id="e-texto"></p><p id="e-dono" hidden></p>
+  <label class="campo" id="e-apelido-campo">Seu apelido, que o seu amigo verá<input id="e-apelido" class="texto" autocomplete="nickname" required minlength="3" maxlength="20" pattern="[\p{L}\p{N}_.\-]{3,20}" title="De 3 a 20 letras ou números, sem espaços"></label>
+  <label class="marca" id="e-barra-campo"><input type="checkbox" id="e-barra"> Aceito que os dois possam usar a barra de vantagem</label>
+  <p class="nota">Guardamos o apelido e os lances por 30 dias. Não é preciso ter conta.</p><p id="e-erro" role="alert"></p>
+  <div class="linha"><button type="button" id="e-nao">Agora não</button><button id="e-ok" class="forte">Jogar</button></div></form></dialog>
+
+<dialog id="d-aviso"><p id="aviso-texto" role="alert"></p><div class="linha"><button id="aviso-fecha" class="forte">Entendi</button></div></dialog>
 
 <dialog id="d-treino"><form method="dialog">
   <h2>Treino</h2>

@@ -2,6 +2,7 @@
 // e guarda apelido, opções e progresso do Treino.
 import { createHash } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
+import { partida } from './partida.js';
 
 let sql; const banco = () => (sql ??= neon(process.env.DATABASE_URL));
 const json = (d, status = 200, h = {}) => Response.json(d, { status, headers: { 'Cache-Control': 'no-store', ...h } });
@@ -24,6 +25,7 @@ const cookies = (req) => (req.headers.get('cookie') || '').split(/;\s*/).filter(
 const cookieNosso = (c) => c.split(/;\s*/).filter((p) => !/^(domain|samesite|partitioned|secure)\b/i.test(p)).join('; ') + '; Secure; SameSite=Lax';
 const mesmaOrigem = (req) => { try { return new URL(req.headers.get('origin')).host === (req.headers.get('x-forwarded-host') || req.headers.get('host')); } catch { return false; } };
 
+const ipDe = (req) => (req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for') || 'local').split(',')[0].trim();
 async function passou(chave, [max, seg]) {
   const agora = Math.floor(Date.now() / 1000), janela = (Math.floor(agora / seg) + 1) * seg, k = createHash('sha256').update(`${chave}|${seg}|${process.env.DATABASE_URL}`).digest('base64url').slice(0, 32);
   const [{ n }] = await banco()`insert into limite (chave, janela) values (${k}, ${janela}) on conflict (chave, janela) do update set n = limite.n + 1 returning n`;
@@ -36,7 +38,7 @@ async function corpo(req, max) {
 }
 async function login(req, url, rota) {
   const nome = `${req.method} ${rota}`, r = Object.hasOwn(ROTAS, nome) ? ROTAS[nome] : null; if (!r) return erro(404, 'NAO_EXISTE');
-  const ip = (req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for') || 'local').split(',')[0].trim();
+  const ip = ipDe(req);
   let body;
   if (r.campos) {
     const d = await corpo(req, 4096); if (!d) return erro(400, 'PEDIDO_INVALIDO');
@@ -102,6 +104,8 @@ async function conta(req, rota) {
     const [g] = await banco()`select treino, pref, versao from guardado where usuario = ${u.id}`; return json({ codigo: 'CONFLITO', guardado: g ?? null }, 409);
   }
   if (req.method === 'DELETE' && rota === 'conta') {
+    // Nas partidas guardadas, o apelido sai; o adversário ainda vê os lances.
+    await banco()`update partida set w_nome = case when w_usuario = ${u.id} then 'Conta excluída' else w_nome end, b_nome = case when b_usuario = ${u.id} then 'Conta excluída' else b_nome end where w_usuario = ${u.id} or b_usuario = ${u.id}`;
     await banco()`delete from neon_auth."user" where id = ${u.id}`; // o restante sai junto, em cascata
     return json({ ok: true }, 200, { 'Set-Cookie': `${PREFIXO}session_token=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax` });
   }
@@ -112,6 +116,7 @@ export async function atende(req) {
     if (!process.env.DATABASE_URL || !process.env.NEON_AUTH_BASE_URL) return erro(503, 'SEM_CONTAS');
     const url = new URL(req.url), rota = url.pathname.replace(/^\/api\//, '').replace(/\/$/, '');
     if (req.method !== 'GET' && !mesmaOrigem(req)) return erro(403, 'ORIGEM');
+    if (/^partida(\/|$)/.test(rota)) return await partida(req, url, rota, { banco, corpo, json, erro, passou, usuario, apelidoOk, ip: ipDe });
     return await (rota.startsWith('auth/') ? login(req, url, rota.slice(5)) : conta(req, rota));
   } catch (e) { console.error('api', e?.message); return erro(500, 'FALHA'); }
 }

@@ -1,5 +1,5 @@
 // Conversa com o Stockfish, que roda em segundo plano no próprio navegador.
-import { NIVEIS, escolhe, leInfo } from './niveis.js';
+import { NIVEIS, escolhe, leInfo, profundidade } from './niveis.js';
 
 function criaMotor() {
   let w, pronto, ouvinte, fila = Promise.resolve();
@@ -43,7 +43,7 @@ const adversario = criaMotor(), juiz = criaMotor();
 
 /** `teto`: tempo máximo em ms, quando há relógio. */
 export async function pensa(nivel, lances, legais, sinal, teto) {
-  const N = NIVEIS[nivel], n = teto ? { ...N, ms: Math.max(30, Math.round(Math.min(N.ms || 1200, teto))) } : N, r = await adversario(lances, n, sinal);
+  const N = { ...NIVEIS[nivel], prof: profundidade(NIVEIS[nivel]) }, n = teto ? { ...N, ms: Math.max(30, Math.round(Math.min(N.ms || 1200, teto))) } : N, r = await adversario(lances, n, sinal);
   return r && escolhe(n, r, legais);
 }
 export async function dica(lances, sinal) { return (await juiz(lances, { prof: 16, ms: 900 }, sinal))?.[0].lance; }
