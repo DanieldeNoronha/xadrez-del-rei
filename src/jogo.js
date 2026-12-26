@@ -675,4 +675,6 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
 }));
 let larg = innerWidth > innerHeight; addEventListener('resize', () => { const l = innerWidth > innerHeight; c.tamanho(); if (vista === 'cima') vistaDeCima(false); else if (vista || l !== larg) minhaVisao(false); larg = l; });
 conta = criaConta({ dados, pref, mudou() { grava('xj-treino', dados); grava('xj-pref', pref); mostraPref(); aplica(); mudaPlano(); telaVantagem(); marcas(); } });
+// A resposta sobre as contas pode chegar com a janela "Nova partida" já aberta: a opção de jogar pela internet aparece na hora.
+new MutationObserver(() => { if ($('d-nova').open && conta.existe) { $('l-online').hidden = false; nomeNivel(); } }).observe($('b-conta'), { attributes: true, attributeFilter: ['hidden'] });
 if (import.meta.env.DEV) window.xj = { conta, pref, c, chess, get jogo() { return jogo; }, get ocupado() { return ocupado; }, get mapa() { return mapa; }, get T() { return T; }, get O() { return O; }, get A() { return A; }, relogio, dados, comecaTreino, joga, eventos };
