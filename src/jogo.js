@@ -543,6 +543,7 @@ async function aplicaOnline() {
       if (s.estado === 'cancelada') { const minha = o.saindo; esquece(); fechaOnline(); voltaLocal(); if (!minha) avisa(antes?.estado === 'jogo' ? 'O seu amigo saiu antes de a partida começar.' : 'O convite foi cancelado ou venceu.'); return; }
       if (s.proxima) { if ($('d-fim').open) $('d-fim').close(); comecaOnline({ id: s.proxima, chave: o.chave }); return; }
       jogo.lado = s.eu; jogo.ritmo = s.ritmo;
+      if (!antes && frente !== s.eu) { frente = s.eu; minhaVisao(false); } // só agora se sabe a cor de quem voltou à partida
       if (antes?.estado === 'espera' && s.estado === 'jogo') { if ($('d-convite').open) $('d-convite').close(); som.acerta(); }
       if (s.empate && s.empate !== s.eu && antes?.empate !== s.empate) som.acerta();
       const meus = hist().map(uci), n = s.lances.length, igual = meus.every((l, i) => l === s.lances[i]), novos = n - meus.length, chegou = !antes || novos !== 0;
